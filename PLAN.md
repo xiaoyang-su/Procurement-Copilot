@@ -1,0 +1,183 @@
+# PLAN.md — AI Procurement Decision Copilot
+
+**Status:** Draft  
+**Phase:** Berkeley YOU on AI + X Course MVP  
+**Timeline:** 3 weeks, solo developer  
+**Future:** Winter AI Engineer Portfolio Upgrade
+
+## 1. Product Goal
+
+Build an AI-powered procurement assistant that helps small-business buyers compare supplier quotations faster and with better evidence.
+
+### Target User
+A procurement manager or small-business owner comparing 2–3 suppliers for the same purchase.
+
+### Pain Point
+Supplier quotations use different PDF layouts and terminology. Comparing prices, delivery schedules, warranties, and terms manually is slow and error-prone.
+
+### Core Value Proposition
+Transform unstructured quotations into a standardized, evidence-backed comparison that supports human decision-making.
+
+## 2. MVP User Journey
+
+1. User opens the web app.
+2. User uploads 2–3 supplier quotation PDFs.
+3. AI extracts relevant fields into a structured schema.
+4. Python normalizes and compares the extracted values.
+5. UI displays a side-by-side comparison.
+6. AI summarizes important differences and potential risks.
+7. User can inspect source documents and review uncertain fields.
+
+### Required Fields
+- Supplier name
+- Product / service description
+- Quantity
+- Unit price
+- Total price
+- Delivery estimate
+- Warranty / support terms
+- Quotation validity
+
+Missing information must appear as **Not specified**, never as invented values.
+
+## 3. MVP Scope
+
+### Must Have
+- PDF upload
+- Text extraction from text-based PDFs
+- LLM structured extraction
+- Pydantic schema validation
+- Side-by-side comparison table
+- Deterministic price calculations
+- Source document and page references
+- Clear missing-data and uncertainty indicators
+- Simple Streamlit interface
+- Evaluation on representative examples
+
+### Nice to Have
+- Editable extracted fields
+- User-defined comparison weights
+- Downloadable comparison report
+- Basic recommendation with explicit assumptions
+
+### Out of Scope
+- Scanned-document OCR pipeline
+- Arbitrary website crawling
+- ERP integrations
+- Automated supplier negotiation
+- Automatic purchasing
+- Complex multi-agent orchestration
+- Production authentication and billing
+
+## 4. Technical Stack
+
+- Python
+- Streamlit
+- PyMuPDF
+- Pydantic
+- LLM API with structured outputs
+- Pandas
+- pytest
+
+Keep UI, extraction, normalization, and comparison logic separate.
+
+## 5. Three-Week Implementation Plan
+
+### Week 1 — Working End-to-End Prototype
+
+- [ ] Create repository and basic Streamlit app.
+- [ ] Prepare three realistic sample quotations.
+- [x] Implement PDF text extraction.
+- [ ] Define `Quotation` and `LineItem` schemas.
+- [ ] Extract one quotation into structured JSON.
+- [ ] Display extracted fields.
+- [ ] Support three uploaded documents.
+- [ ] Generate the first comparison table.
+
+**Milestone:** Upload three PDFs and view a usable comparison.
+
+**Current slice:** One text-based PDF can be uploaded for page-by-page text review. Structured extraction and comparison remain outstanding. PDF parsing was verified with a generated two-page quotation and empty, malformed, and textless inputs.
+
+### Week 2 — Product Reliability and Business Logic
+
+- [ ] Add field validation.
+- [ ] Calculate prices using deterministic Python code.
+- [ ] Add missing-field warnings.
+- [ ] Attach document/page references to extracted fields.
+- [ ] Add a basic comparison summary.
+- [ ] Allow users to correct extracted values.
+- [ ] Prepare at least 10 test quotations.
+- [ ] Record extraction errors and unsupported claims.
+
+**Milestone:** Comparison results can be checked against source documents.
+
+### Week 3 — Evaluation and Demo Day
+
+- [ ] Improve UI readability and visual hierarchy.
+- [ ] Add an example scenario accessible in one click.
+- [ ] Measure extraction accuracy against manually labeled fields.
+- [ ] Compare assisted and manual review time on a small test.
+- [ ] Fix critical failure cases.
+- [ ] Write README and known limitations.
+- [ ] Prepare NABC and a two-minute demo.
+- [ ] Test a clean installation.
+
+**Milestone:** A repeatable business workflow with measurable results.
+
+## 6. Acceptance Criteria
+
+The MVP is complete when:
+
+- Three representative PDFs can be processed end-to-end.
+- At least eight core fields are extracted or explicitly marked missing.
+- Calculated totals are independently verified.
+- Important claims link back to source documents/pages.
+- At least 10 test documents have recorded extraction results.
+- A complete demo works without manual code changes.
+- The README documents setup, limitations, and evaluation.
+
+Do not invent accuracy or time-saving figures. Report actual measurements.
+
+## 7. Demo Storyboard
+
+1. Introduce a buyer comparing three suppliers.
+2. Show the original quotation PDFs.
+3. Upload all three documents.
+4. Reveal the normalized comparison table.
+5. Highlight a non-obvious price or delivery difference.
+6. Open the supporting source evidence.
+7. Show the final review summary and evaluation results.
+
+## 8. Business Value Measurement
+
+Measure:
+- Time to compare three quotations
+- Field extraction accuracy
+- Unsupported-claim count
+- Number of missing terms correctly flagged
+- Human corrections required
+
+A small pilot is acceptable if its sample size and limitations are disclosed.
+
+## 9. Risks and Fallbacks
+
+**Risk:** PDFs have complex layouts.  
+**Fallback:** Begin with text-based quotations and explicitly exclude scanned PDFs.
+
+**Risk:** AI invents missing terms.  
+**Fallback:** Require nullable fields and source evidence.
+
+**Risk:** Product scope expands.  
+**Fallback:** Keep the first version limited to one procurement category and one currency.
+
+## 10. Winter Portfolio Upgrade
+
+- Build a larger labeled evaluation dataset.
+- Compare document extraction approaches.
+- Add field-level evidence verification.
+- Introduce asynchronous processing and persistent jobs.
+- Add regression tests, tracing, latency and cost analysis.
+- Evaluate robustness on unseen document layouts.
+- Document architecture and trade-offs.
+
+**Current rule:** Winter features are not part of the course MVP.
