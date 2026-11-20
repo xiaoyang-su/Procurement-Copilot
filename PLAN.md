@@ -86,17 +86,17 @@ Keep UI, extraction, normalization, and comparison logic separate.
 ### Week 1 — Working End-to-End Prototype
 
 - [ ] Create repository and basic Streamlit app.
-- [ ] Prepare three realistic sample quotations.
+- [x] Prepare three realistic sample quotations.
 - [x] Implement PDF text extraction.
 - [ ] Define `Quotation` and `LineItem` schemas.
-- [ ] Extract one quotation into structured JSON.
+- [x] Extract one quotation into structured JSON.
 - [ ] Display extracted fields.
 - [ ] Support three uploaded documents.
 - [ ] Generate the first comparison table.
 
 **Milestone:** Upload three PDFs and view a usable comparison.
 
-**Current slice:** One text-based PDF can be uploaded for page-by-page text review. Structured extraction and comparison remain outstanding. PDF parsing was verified with a generated two-page quotation and empty, malformed, and textless inputs.
+**Current exploration prototype:** Three synthetic monitor quotations, a Streamlit comparison interface, Vertex AI Gemini structured extraction and summary calls, and deterministic price calculations are implemented. A live Gemini test extracted all three samples, calculated the expected totals and returned a nonempty summary. The three-document UI flow was separately tested with simulated LLM responses; the live browser workflow and summary accuracy still need review. PDF parsing was tested with generated quotations and empty, malformed, and textless inputs.
 
 ### Week 2 — Product Reliability and Business Logic
 

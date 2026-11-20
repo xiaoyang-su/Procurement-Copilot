@@ -1,7 +1,42 @@
 # Procurement Copilot
 
-This first slice lets a buyer upload one text-based PDF quotation and inspect extracted text by page. Structured field extraction and supplier comparison are planned, but not implemented yet.
+A local exploration prototype for comparing three text-based supplier quotation PDFs. It uses Gemini on Vertex AI Express Mode to extract structured fields and provide a short review summary; Python calculates totals. The fictional monitor quotations are included under `data/samples/`.
 
-Install Python dependencies with `python -m pip install -r requirements.txt`, then run `streamlit run app.py`. Run the tests with `python -m pytest`.
+## Setup (Windows PowerShell)
 
-Scanned and password-protected PDFs are not supported. PDF text extraction can lose layout or reading order, so verify the original document.
+Use Python 3.10 or newer and a Vertex AI Express Mode API key with access to the selected model. API calls may incur charges. From this project folder:
+
+```powershell
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Create `.env` in the project folder with the following two lines, replacing the placeholder with your key. Keep `.env` private; do not put the key in `.env.example` or source control. Alternatively, set `GOOGLE_API_KEY` as an environment variable. Restart the app after changing `.env`. The default model is `gemini-2.5-flash`; you can change `GEMINI_MODEL` to another model available to your account that supports structured output.
+
+```dotenv
+GOOGLE_API_KEY=your_vertex_express_api_key_here
+GEMINI_MODEL=gemini-2.5-flash
+```
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run app.py
+```
+
+In the app, click **Load Sample Quotations** or upload exactly three PDFs, confirm that the products and quantities are comparable, then click **Analyze Quotations**. Open **Source evidence** to inspect the page text. The original PDFs remain in `data/samples/` for the demo. To regenerate them, run `.\.venv\Scripts\python.exe generate_samples.py`.
+
+Run tests with:
+
+```powershell
+.\.venv\Scripts\python.exe -m pytest -q
+```
+
+The app sends quotation text to Google Vertex AI and requires a real Express Mode API key; there is no mock mode in the product. Tests simulate API responses and do not validate live model accuracy.
+
+## Limitations
+
+- Only text-based PDFs are supported; no scanned PDF OCR or arbitrary formats.
+- Extracted values, page references, and the AI summary can be wrong. Verify them against the original quotations. Page references are model-provided, not independently verified evidence.
+- Totals are calculated only when quantity, unit price, shipping, tax, and other charges are all explicitly available. Missing is not treated as zero. A mismatch with a quoted total disables ranking.
+- Price ranking requires the buyer's confirmation that the products are comparable, matching currencies and quantities, and complete, consistent calculations. No currency conversion is performed. Delivery and warranty highlights only compare simple matching units and do not assess contractual conditions.
+- The prototype handles one product line per quote and does not account for discounts, tiers, complex taxes, or multi-line quotations. Other terms may affect the decision.
+- This is not an automated purchase or supplier-contact tool. Do not rely on the summary without human review.
