@@ -3,45 +3,82 @@
 import re
 from decimal import Decimal, InvalidOperation
 
-from models import Quotation
+from models import ExtractedField, LineItem, Quotation
 
 
 def number(value: str | None) -> Decimal | None:
     if value is None:
         return None
-    text = value.strip().replace(",", "")
-    if not re.fullmatch(r"\d+(?:\.\d+)?", text):
+    text = value.strip()
+    if not re.fullmatch(r"(?:[0-9]+|[0-9]{1,3}(?:,[0-9]{3})+)(?:\.[0-9]+)?", text):
         return None
     try:
-        result = Decimal(text)
+        result = Decimal(text.replace(",", ""))
         return result if result.is_finite() else None
     except InvalidOperation:
         return None
 
 
-def calculated_total(quote: Quotation) -> Decimal | None:
-    values = [number(getattr(quote, field).value) for field in
-              ("quantity", "unit_price", "shipping", "tax", "other_charges")]
-    if any(value is None for value in values):
+def line_subtotal(item: LineItem) -> Decimal | None:
+    quantity = number(item.quantity.value)
+    unit_price = number(item.unit_price.value)
+    if quantity is None or unit_price is None:
         return None
-    quantity, unit_price, shipping, tax, other = values
-    return quantity * unit_price + shipping + tax + other
+    return quantity * unit_price
 
 
-def show(field) -> str:
+def calculated_total(quote: Quotation) -> Decimal | None:
+    if not quote.line_items or any(not (item.description.value or "").strip() for item in quote.line_items):
+        return None
+    components = [line_subtotal(item) for item in quote.line_items]
+    components.extend(number(field.value) for field in (quote.shipping, quote.tax, quote.other_charges))
+    if any(value is None for value in components):
+        return None
+    return sum(components, Decimal(0))
+
+
+def show(field: ExtractedField) -> str:
     return field.value if field.value and field.value.strip() else "Not specified"
 
 
 def money(value: Decimal | None, currency: str | None) -> str:
-    return f"{currency} {value:,.2f}" if value is not None and currency else "Not specified"
+    if value is None:
+        return "Cannot calculate"
+    whole, _, fraction = format(value, ",f").partition(".")
+    amount = f"{whole}.{fraction.rstrip('0').ljust(2, '0')}"
+    return f"{currency} {amount}" if currency else amount
+
+
+def item_quantities(quote: Quotation) -> dict[str, Decimal] | None:
+    quantities = {}
+    for item in quote.line_items:
+        description = " ".join((item.description.value or "").casefold().split())
+        quantity = number(item.quantity.value)
+        if not description or description in quantities or quantity is None or quantity <= 0:
+            return None
+        quantities[description] = quantity
+    return quantities or None
+
+
+def comparison_scope_matches(quotes: list[Quotation], confirmed: bool) -> bool:
+    if not confirmed or len(quotes) != 3:
+        return False
+    currencies = {(q.currency.value or "").strip().upper() for q in quotes}
+    if len(currencies) != 1 or currencies & {"", "NOT SPECIFIED"}:
+        return False
+    quantities = [item_quantities(q) for q in quotes]
+    return quantities[0] is not None and quantities[0] == quantities[1] == quantities[2]
 
 
 def comparison_eligible(quotes: list[Quotation], confirmed: bool) -> bool:
-    currencies = [show(q.currency).upper() for q in quotes]
-    quantities = [number(q.quantity.value) for q in quotes]
-    return (confirmed and len(quotes) == 3 and
-            all(x != "NOT SPECIFIED" for x in currencies) and len(set(currencies)) == 1 and
-            all(x is not None and x > 0 for x in quantities) and len(set(quantities)) == 1)
+    if not comparison_scope_matches(quotes, confirmed):
+        return False
+    for quote in quotes:
+        total = calculated_total(quote)
+        quoted = quote.quoted_total.value
+        if total is None or (quoted and quoted.strip() and number(quoted) != total):
+            return False
+    return True
 
 
 def term_leaders(quotes: list[Quotation], field: str, highest: bool) -> list[str]:

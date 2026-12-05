@@ -85,14 +85,14 @@ Keep UI, extraction, normalization, and comparison logic separate.
 
 ### Week 1 — Working End-to-End Prototype
 
-- [ ] Create repository and basic Streamlit app.
+- [x] Create repository and basic Streamlit app.
 - [x] Prepare three realistic sample quotations.
 - [x] Implement PDF text extraction.
-- [ ] Define `Quotation` and `LineItem` schemas.
+- [x] Define `Quotation` and `LineItem` schemas.
 - [x] Extract one quotation into structured JSON.
-- [ ] Display extracted fields.
-- [ ] Support three uploaded documents.
-- [ ] Generate the first comparison table.
+- [x] Display extracted fields.
+- [x] Support three uploaded documents.
+- [x] Generate the first comparison table.
 
 **Milestone:** Upload three PDFs and view a usable comparison.
 
@@ -100,16 +100,18 @@ Keep UI, extraction, normalization, and comparison logic separate.
 
 ### Week 2 — Product Reliability and Business Logic
 
-- [ ] Add field validation.
-- [ ] Calculate prices using deterministic Python code.
-- [ ] Add missing-field warnings.
-- [ ] Attach document/page references to extracted fields.
-- [ ] Add a basic comparison summary.
+- [x] Add field validation.
+- [x] Calculate prices using deterministic Python code.
+- [x] Add missing-field warnings.
+- [x] Attach document/page references to extracted fields.
+- [x] Add a basic comparison summary.
 - [ ] Allow users to correct extracted values.
 - [ ] Prepare at least 10 test quotations.
 - [ ] Record extraction errors and unsupported claims.
 
 **Milestone:** Comparison results can be checked against source documents.
+
+**Line-item verification:** The three monitor-and-stand PDFs were parsed and analyzed in Streamlit with simulated Gemini responses. Calculated totals were USD 3,980 for BluePeak, USD 4,060 for Cedar, and USD 4,000 for Northstar. Tests checked the lowest-total marker, per-line page references, missing values, and ranking safeguards. Live Gemini verification for the updated samples is pending.
 
 ### Week 3 — Evaluation and Demo Day
 

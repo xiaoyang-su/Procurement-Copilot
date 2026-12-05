@@ -9,13 +9,18 @@ class ExtractedField(BaseModel):
     page: int | None = Field(description="1-based source page, or null")
 
 
+class LineItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    description: ExtractedField
+    quantity: ExtractedField
+    unit_price: ExtractedField
+
+
 class Quotation(BaseModel):
     model_config = ConfigDict(extra="forbid")
     supplier: ExtractedField
-    product: ExtractedField
-    quantity: ExtractedField
+    line_items: list[LineItem] = Field(description="Product lines in document order, or an empty list")
     currency: ExtractedField
-    unit_price: ExtractedField
     shipping: ExtractedField
     tax: ExtractedField
     other_charges: ExtractedField

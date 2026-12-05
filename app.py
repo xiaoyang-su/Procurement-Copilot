@@ -8,9 +8,18 @@ from google import genai
 from google.genai import errors as genai_errors
 import httpx
 from pydantic import ValidationError
-from comparison import calculated_total, comparison_eligible, money, number, show, term_leaders
+from comparison import (
+    calculated_total, comparison_eligible, comparison_scope_matches, line_subtotal, money,
+    number, show, term_leaders,
+)
 from llm import extract_quote, summarize
 from pdf_parser import PDFExtractionError, extract_pdf_text
+
+
+def show_with_page(field):
+    reference = f" · p. {field.page}" if field.page else ""
+    return show(field) + reference
+
 
 load_dotenv()
 BASE = Path(__file__).resolve().parent
@@ -71,42 +80,52 @@ if analyze:
                     pages = extract_pdf_text(content)
                     items.append((name, pages, extract_quote(client, pages)))
                 quotes = [item[2] for item in items]
-                products_comparable = comparison_eligible(quotes, confirmed)
-                eligible = products_comparable
+                products_comparable = comparison_scope_matches(quotes, confirmed)
+                eligible = comparison_eligible(quotes, confirmed)
                 totals = [calculated_total(q) for q in quotes]
-                eligible = eligible and all(t is not None for t in totals) and all(
-                    number(q.quoted_total.value) is None or number(q.quoted_total.value) == total
-                    for q, total in zip(quotes, totals))
                 rows = []
-                for name, _, q in items:
-                    row = {field: show(getattr(q, field)) for field in type(q).model_fields}
+                for (name, _, q), total in zip(items, totals):
+                    row = {field: show(value) for field, value in q if field != "line_items"}
                     row["source_document"] = name
-                    row["calculated_total"] = money(calculated_total(q), q.currency.value)
+                    row["calculated_total"] = format(total, "f") if total is not None else None
+                    row["line_items"] = []
+                    for item in q.line_items:
+                        subtotal = line_subtotal(item)
+                        row["line_items"].append({
+                            **{field: show(value) for field, value in item},
+                            "calculated_subtotal": format(subtotal, "f") if subtotal is not None else None,
+                        })
                     rows.append(row)
                 summary = summarize(client, rows, eligible)
-                st.session_state["result"] = (items, rows, eligible, products_comparable, summary)
+                st.session_state["result"] = (items, totals, eligible, products_comparable, summary)
         except PDFExtractionError as exc:
             st.error(f"Could not read a quotation: {exc}")
         except (genai_errors.APIError, httpx.RequestError, ValidationError, ValueError) as exc:
             st.error(f"Analysis failed ({type(exc).__name__}). Check your API key, model access, network, and PDF content; then try again.")
 
 if "result" in st.session_state:
-    items, rows, eligible, products_comparable, summary = st.session_state["result"]
+    items, totals, eligible, products_comparable, summary = st.session_state["result"]
     st.divider()
     st.caption("SUPPLIER OVERVIEW")
     st.header("Compare the offers")
-    totals = [calculated_total(q) for _, _, q in items]
-    lowest = min(totals) if eligible and all(t is not None for t in totals) else None
+    lowest = min(totals) if eligible else None
     for column, (name, _, q), total in zip(st.columns(3), items, totals):
         with column:
             st.metric(show(q.supplier), money(total, q.currency.value), "Lowest calculated total" if lowest is not None and total == lowest else None, delta_color="off")
             st.caption(f"Delivery: {show(q.delivery)}  ·  Warranty: {show(q.warranty)}")
             st.caption(f"Source: {name}")
     if not eligible:
-        st.warning("Price ranking is disabled. Confirm comparable products and quantities; currencies must match and totals must be calculable without conflicting with quoted totals.")
+        st.warning(
+            "Price ranking is disabled. Buyer confirmation, a shared currency, and matching "
+            "products and quantities are required. All totals must be calculable and agree with "
+            "the quoted totals where provided."
+        )
     for (_, _, q), total in zip(items, totals):
-        quoted = number(q.quoted_total.value)
-        if total is not None and quoted is not None and total != quoted:
+        quoted_value = q.quoted_total.value
+        quoted = number(quoted_value)
+        if quoted_value and quoted_value.strip() and quoted is None:
+            st.warning(f"{show(q.supplier)}: quoted total could not be parsed. Review the source.")
+        elif total is not None and quoted is not None and total != quoted:
             st.warning(f"{show(q.supplier)}: calculated total differs from the quoted total. Review the source.")
     if products_comparable:
         quotes = [q for _, _, q in items]
@@ -118,17 +137,39 @@ if "result" in st.session_state:
                 st.write("**Fastest stated delivery:** " + ", ".join(fastest))
             if longest:
                 st.write("**Longest stated warranty:** " + ", ".join(longest) + " — compare coverage and conditions in the source.")
-    labels = {"product": "Product", "quantity": "Quantity", "currency": "Currency", "unit_price": "Unit price", "shipping": "Shipping", "tax": "Tax", "other_charges": "Other charges", "quoted_total": "Quoted total", "delivery": "Delivery", "warranty": "Warranty", "payment_terms": "Payment terms", "validity": "Quote validity"}
+    labels = {"currency": "Currency", "shipping": "Shipping", "tax": "Tax", "other_charges": "Other charges", "quoted_total": "Quoted total", "delivery": "Delivery", "warranty": "Warranty", "payment_terms": "Payment terms", "validity": "Quote validity"}
     table = []
     for key, label in labels.items():
         row = {"Field": label}
-        for index, (name, _, q) in enumerate(items, 1):
-            field = getattr(q, key)
-            reference = f" · p. {field.page}" if field.page else ""
-            row[f"{index}. {show(q.supplier)}"] = show(field) + reference
+        for index, (_, _, q) in enumerate(items, 1):
+            row[f"{index}. {show(q.supplier)}"] = show_with_page(getattr(q, key))
         table.append(row)
     st.dataframe(pd.DataFrame(table).set_index("Field"), use_container_width=True)
-    st.caption("Values are AI-extracted facts to verify; page numbers point to the corresponding source document. Calculated totals include unit price × quantity, shipping, tax, and other charges only when all are explicit.")
+    st.subheader("Product line items")
+    for name, _, q in items:
+        st.markdown(f"**{show(q.supplier)}**")
+        st.caption(f"Source: {name}  ·  Currency: {show_with_page(q.currency)}")
+        if not q.line_items:
+            st.write("No product line items extracted.")
+            continue
+        lines = []
+        for item in q.line_items:
+            subtotal = line_subtotal(item)
+            pages = sorted({field.page for field in (item.quantity, item.unit_price) if field.page is not None})
+            subtotal_display = money(subtotal, q.currency.value)
+            if subtotal is not None and pages:
+                subtotal_display += " · " + ", ".join(f"p. {page}" for page in pages)
+            lines.append({
+                "Product": show_with_page(item.description),
+                "Quantity": show_with_page(item.quantity),
+                "Unit price": show_with_page(item.unit_price),
+                "Calculated subtotal": subtotal_display,
+            })
+        st.dataframe(pd.DataFrame(lines), use_container_width=True, hide_index=True)
+    st.caption(
+        "Verify extracted values against the indicated PDF pages. Calculated totals add all "
+        "product subtotals, shipping, tax, and other charges when each is available."
+    )
     st.subheader("AI procurement summary")
     st.info(summary)
     st.caption("AI recommendation based on extracted data; assumptions and terms require human review.")

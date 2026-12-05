@@ -1,6 +1,11 @@
+from decimal import Decimal
+from types import SimpleNamespace
+
 import pymupdf
 import pytest
 
+from comparison import calculated_total
+from llm import extract_quote
 from pdf_parser import PDFExtractionError, extract_pdf_text
 
 
@@ -22,6 +27,29 @@ def test_extracts_realistic_quotation_with_page_references():
     assert [page.page_number for page in pages] == [1, 2]
     assert "Total: USD 1,250" in pages[0].text
     assert "Warranty: 12 months" in pages[1].text
+
+
+def test_legacy_single_product_pdf_extracts_one_line_item(make_quote):
+    content = make_pdf(
+        "Supplier: Northstar Office Supply\nProduct: 24-inch Full HD office monitor\n"
+        "Quantity: 20\nCurrency: USD\nUnit price: 165.00\nShipping cost: 300.00\n"
+        "Tax: 0.00\nOther charges: 0.00\nTotal price: 3600.00"
+    )
+    quote = make_quote(
+        "Northstar Office Supply", [("24-inch Full HD office monitor", "20", "165.00")],
+        shipping="300.00", quoted_total="3600.00",
+    )
+
+    def generate_content(*, contents, **kwargs):
+        assert "Product: 24-inch Full HD office monitor\nQuantity: 20" in contents
+        assert "Unit price: 165.00" in contents
+        return SimpleNamespace(text=quote.model_dump_json())
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    result = extract_quote(client, extract_pdf_text(content))
+    assert len(result.line_items) == 1
+    assert result.line_items[0].description.page == 1
+    assert calculated_total(result) == Decimal("3600.00")
 
 
 @pytest.mark.parametrize("content", [b"", b"not a PDF"])
