@@ -2,7 +2,6 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 
-import dotenv
 import pytest
 from google import genai
 from streamlit.testing.v1 import AppTest
@@ -10,11 +9,6 @@ from streamlit.testing.v1 import AppTest
 APP = Path(__file__).resolve().parent.parent / "app.py"
 MONITOR = "24-inch Full HD office monitor"
 STAND = "Adjustable desktop monitor stand"
-
-
-@pytest.fixture(autouse=True)
-def ignore_local_dotenv(monkeypatch):
-    monkeypatch.setattr(dotenv, "load_dotenv", lambda: False)
 
 
 @pytest.fixture
@@ -37,7 +31,7 @@ def sample_quotes(make_quote):
     ]
 
 
-def analyze_samples(monkeypatch, quotes):
+def analyze_samples(monkeypatch, quotes, *, all_summary_inputs=False):
     monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
     extraction_inputs = []
     summary_inputs = []
@@ -59,7 +53,7 @@ def analyze_samples(monkeypatch, quotes):
     assert not app.error
     assert len(extraction_inputs) == 3
     assert len(summary_inputs) == 1
-    return app, extraction_inputs, summary_inputs[0]
+    return app, extraction_inputs, summary_inputs if all_summary_inputs else summary_inputs[0]
 
 
 def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
@@ -80,6 +74,9 @@ def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
     assert [metric.delta for metric in app.metric if metric.delta] == ["Lowest calculated total"]
     assert app.metric[0].label == "BluePeak Business Tech"
     assert app.metric[0].delta == "Lowest calculated total"
+    assert [caption.value for caption in app.caption if caption.value.startswith("Price rank:")] == [
+        "Price rank: 1 of 3", "Price rank: 3 of 3", "Price rank: 2 of 3",
+    ]
     assert len(app.dataframe) == 4
     assert app.dataframe[0].value.loc["Shipping", "1. BluePeak Business Tech"] == "40.00 · p. 1"
     assert app.dataframe[1].value.iloc[0].to_dict() == {
@@ -128,3 +125,107 @@ def test_missing_key_shows_setup(monkeypatch):
     app = AppTest.from_file(APP, default_timeout=15).run()
     assert not app.exception
     assert any("GOOGLE_API_KEY" in warning.value for warning in app.warning)
+
+
+def named(elements, label):
+    return next(element for element in elements if element.label == label)
+
+
+def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes):
+    sample_quotes[0].shipping.value = None
+    app, inputs, summary_calls = analyze_samples(monkeypatch, sample_quotes, all_summary_inputs=True)
+    assert app.metric[0].value == "Cannot calculate"
+    assert "Shipping cost: 40.00" in inputs[0]
+    assert any("Shipping · Not specified" in warning.value for warning in app.warning)
+    assert not summary_calls[0]["price_comparison_allowed"]
+    assert all(not metric.delta for metric in app.metric)
+
+    named(app.toggle, "Edit extracted values").set_value(True).run()
+    named(app.text_input, "Shipping").set_value("-40")
+    named(app.text_input, "Shipping source page").set_value("2")
+    named(app.text_input, "Line 1 Quantity").set_value("ten")
+    named(app.text_input, "Warranty").set_value("30 months")
+    named(app.button, "Save corrections").click().run()
+    assert [error.value.split(":")[0] for error in app.error] == ["Shipping", "Line 1 Quantity"]
+    assert "page number that exists" in app.error[0].value
+    assert named(app.text_input, "Shipping").value == "-40"
+    assert named(app.text_input, "Shipping source page").value == "2"
+    assert "36 months" in app.dataframe[0].value.loc["Warranty", "1. BluePeak Business Tech"]
+    assert app.metric[0].value == "Cannot calculate"
+    assert not app.session_state["result"]["corrections"]
+
+    named(app.text_input, "Shipping").set_value("41.00")
+    named(app.text_input, "Shipping source page").set_value("1")
+    named(app.text_input, "Line 1 Quantity").set_value("20")
+    named(app.text_input, "Warranty").set_value("36 months")
+    named(app.button, "Save corrections").click().run()
+    assert app.metric[0].value == "USD 3,981.00"
+    assert not app.metric[0].delta
+    assert any("calculated total differs" in warning.value for warning in app.warning)
+    named(app.text_input, "Shipping").set_value("40.00")
+    named(app.text_input, "Shipping source page").set_value("1")
+    named(app.button, "Save corrections").click().run()
+    assert not app.exception
+    assert not app.error
+    assert not any("Shipping · Not specified" in warning.value or "Price ranking is disabled" in warning.value
+                   or "calculated total differs" in warning.value
+                   for warning in app.warning)
+    assert app.metric[0].value == "USD 3,980.00"
+    assert app.metric[0].delta == "Lowest calculated total"
+    assert app.dataframe[0].value.loc["Shipping", "1. BluePeak Business Tech"] == "40.00 · p. 1 · Corrected"
+    assert any("summary is out of date" in warning.value for warning in app.warning)
+    assert any(expander.label == "Original AI extraction" for expander in app.expander)
+    assert len(summary_calls) == 1
+    assert app.session_state["result"]["originals"][0][2].shipping.value is None
+
+    named(app.button, "Generate summary from current values").click().run()
+    assert summary_calls[-1]["price_comparison_allowed"]
+    assert summary_calls[-1]["quotes"][0]["shipping"] == "40.00"
+    assert summary_calls[-1]["quotes"][0]["calculated_total"] == "3980.00"
+    assert not any("summary is out of date" in warning.value for warning in app.warning)
+    named(app.checkbox, "I confirmed these quotes are for comparable products and quantities.").uncheck().run()
+    assert not app.metric[0].delta
+    assert app.metric[0].value == "USD 3,980.00"
+    assert any("summary is out of date" in warning.value for warning in app.warning)
+    named(app.checkbox, "I confirmed these quotes are for comparable products and quantities.").check().run()
+    assert app.metric[0].delta == "Lowest calculated total"
+    named(app.button, "Load Sample Quotations").click().run()
+    assert "result" not in app.session_state
+    assert not app.metric
+    assert not app.session_state["buyer_confirmed"]
+
+
+def test_replaces_line_item_and_drops_unconfirmed_source_page(monkeypatch, sample_quotes):
+    sample_quotes[0].line_items[1].description.value = "Wrong stand"
+    app, _, _ = analyze_samples(monkeypatch, sample_quotes)
+    assert not app.metric[0].delta
+    named(app.toggle, "Edit extracted values").set_value(True).run()
+    named(app.text_input, "Delivery").set_value("12 business days")
+    named(app.checkbox, "Remove line 2").check()
+    named(app.button, "Add line item").click().run()
+    assert named(app.text_input, "Delivery").value == "12 business days"
+    assert named(app.checkbox, "Remove line 2").value
+    named(app.text_input, "Line 3 Product").set_value(STAND)
+    named(app.text_input, "Line 3 Quantity").set_value("20")
+    named(app.text_input, "Line 3 Unit price").set_value("25.00")
+    named(app.text_input, "Line 3 Unit price source page").set_value("1")
+    named(app.text_input, "Tax").set_value("0")
+    named(app.button, "Save corrections").click().run()
+    assert not app.exception
+    assert not app.error
+    assert app.metric[0].delta == "Lowest calculated total"
+    assert app.dataframe[0].value.loc["Delivery", "1. BluePeak Business Tech"] == "12 business days · Corrected"
+    assert app.dataframe[0].value.loc["Tax", "1. BluePeak Business Tech"] == "0 · Corrected"
+    assert app.dataframe[1].value.iloc[1].to_dict() == {
+        "Product": f"{STAND} · Corrected",
+        "Quantity": "20 · Corrected",
+        "Unit price": "25.00 · p. 1 · Corrected",
+        "Calculated subtotal": "USD 500.00 · p. 1",
+    }
+    original = app.session_state["result"]["originals"][0][2]
+    assert original.line_items[1].description.value == "Wrong stand"
+    assert original.delivery.page == 1
+    named(app.text_input, "Tax").set_value("  ")
+    named(app.button, "Save corrections").click().run()
+    assert app.dataframe[0].value.loc["Tax", "1. BluePeak Business Tech"] == "Not specified · Corrected"
+    assert app.metric[0].value == "Cannot calculate"

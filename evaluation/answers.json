@@ -1,0 +1,261 @@
+{
+  "documents": {
+    "a-pine.pdf": {
+      "page_count": 1,
+      "fields": {
+        "supplier": ["Pine Office Systems",1],
+        "currency": ["USD",1],
+        "shipping": ["0.00",1],
+        "tax": ["0.00",1],
+        "other_charges": ["0.00",1],
+        "quoted_total": ["1600.00",1],
+        "delivery": ["8 business days",1],
+        "warranty": ["24 months",1],
+        "payment_terms": ["Net 30",1],
+        "validity": ["January 31, 2027",1]
+      },
+      "line_items": [
+        {"description":["Display M24",1],"quantity":["10",1],"unit_price":["140.00",1]},
+        {"description":["Adjustable Stand S10",1],"quantity":["10",1],"unit_price":["20.00",1]}
+      ],
+      "calculated_total": "1600.00",
+      "price_warnings": []
+    },
+    "b-marsh.pdf": {
+      "page_count": 1,
+      "fields": {
+        "supplier": ["Marsh Business Supply",1],
+        "currency": ["USD",1],
+        "shipping": ["45.00",1],
+        "tax": ["25.00",1],
+        "other_charges": ["0.00",1],
+        "quoted_total": ["1630.00",1],
+        "delivery": ["6 business days",1],
+        "warranty": ["36 months",1],
+        "payment_terms": ["Net 15",1],
+        "validity": ["February 10, 2027",1]
+      },
+      "line_items": [
+        {"description":["Adjustable Stand S10",1],"quantity":["10",1],"unit_price":["18.00",1]},
+        {"description":["Display M24",1],"quantity":["10",1],"unit_price":["138.00",1]}
+      ],
+      "calculated_total": "1630.00",
+      "price_warnings": []
+    },
+    "c-field.pdf": {
+      "page_count": 1,
+      "fields": {
+        "supplier": ["Field Workplace Goods",1],
+        "currency": ["USD",1],
+        "shipping": ["10.00",1],
+        "tax": ["0.00",1],
+        "other_charges": ["0.00",1],
+        "quoted_total": ["1620.00",1],
+        "delivery": ["4 business days",1],
+        "warranty": ["12 months",1],
+        "payment_terms": ["Net 30",1],
+        "validity": ["February 15, 2027",1]
+      },
+      "line_items": [
+        {"description":["Display M24",1],"quantity":["10",1],"unit_price":["145.00",1]},
+        {"description":["Adjustable Stand S10",1],"quantity":["10",1],"unit_price":["16.00",1]}
+      ],
+      "calculated_total": "1620.00",
+      "price_warnings": []
+    },
+    "d-wren.pdf": {
+      "page_count": 2,
+      "fields": {
+        "supplier": ["Wren Audio Supply",1],
+        "currency": ["USD",1],
+        "shipping": ["15.00",1],
+        "tax": ["0.00",1],
+        "other_charges": ["0.00",1],
+        "quoted_total": ["225.00",1],
+        "delivery": ["3 business days",2],
+        "warranty": ["18 months",2],
+        "payment_terms": ["Net 30",2],
+        "validity": ["January 20, 2027",2]
+      },
+      "line_items": [
+        {"description":["USB Headset H50",1],"quantity":["5",1],"unit_price":["42.00",1]}
+      ],
+      "calculated_total": "225.00",
+      "price_warnings": []
+    },
+    "e-lark.pdf": {
+      "page_count": 1,
+      "fields": {
+        "supplier": ["Lark Audio Supply",1],
+        "currency": ["USD",1],
+        "shipping": null,
+        "tax": null,
+        "other_charges": ["0.00",1],
+        "quoted_total": ["195.00",1],
+        "delivery": null,
+        "warranty": null,
+        "payment_terms": ["Net 15",1],
+        "validity": null
+      },
+      "line_items": [
+        {"description":["USB Headset H50",1],"quantity":["5",1],"unit_price":["39.00",1]}
+      ],
+      "calculated_total": null,
+      "price_warnings": [["missing","shipping"],["missing","tax"]]
+    },
+    "f-robin.pdf": {
+      "page_count": 1,
+      "fields": {
+        "supplier": ["Robin Audio Works",1],
+        "currency": ["USD",1],
+        "shipping": ["0.00",1],
+        "tax": ["0.00",1],
+        "other_charges": ["0.00",1],
+        "quoted_total": ["220.00",1],
+        "delivery": ["4 business days",1],
+        "warranty": ["12 months",1],
+        "payment_terms": ["Net 30",1],
+        "validity": ["January 22, 2027",1]
+      },
+      "line_items": [
+        {"description":["USB Headset H50",1],"quantity":["5",1],"unit_price":["44.00",1]}
+      ],
+      "calculated_total": "220.00",
+      "price_warnings": []
+    },
+    "g-finch.pdf": {
+      "page_count": 1,
+      "fields": {
+        "supplier": ["Finch Sound Goods",1],
+        "currency": ["USD",1],
+        "shipping": ["10.00",1],
+        "tax": ["0.00",1],
+        "other_charges": ["0.00",1],
+        "quoted_total": ["205.00",1],
+        "delivery": ["5 business days",1],
+        "warranty": ["12 months",1],
+        "payment_terms": ["Net 30",1],
+        "validity": ["January 28, 2027",1]
+      },
+      "line_items": [
+        {"description":["USB Headset H50",1],"quantity":["5",1],"unit_price":["40.00",1]}
+      ],
+      "calculated_total": "210.00",
+      "price_warnings": [["mismatch","quoted_total"]]
+    },
+    "h-elm.pdf": {
+      "page_count": 1,
+      "fields": {
+        "supplier": ["Elm Trade Supplies",1],
+        "currency": ["EUR",1],
+        "shipping": ["10.00",1],
+        "tax": ["0.00",1],
+        "other_charges": ["0.00",1],
+        "quoted_total": ["1500.00",1],
+        "delivery": ["8 business days",1],
+        "warranty": ["24 months",1],
+        "payment_terms": ["Net 30",1],
+        "validity": ["January 31, 2027",1]
+      },
+      "line_items": [
+        {"description":["Display M24",1],"quantity":["10",1],"unit_price":["131.00",1]},
+        {"description":["Adjustable Stand S10",1],"quantity":["10",1],"unit_price":["18.00",1]}
+      ],
+      "calculated_total": "1500.00",
+      "price_warnings": []
+    },
+    "i-oak.pdf": {
+      "page_count": 1,
+      "fields": {
+        "supplier": ["Oak Workplace Gear",1],
+        "currency": ["USD",1],
+        "shipping": ["5.00",1],
+        "tax": ["0.00",1],
+        "other_charges": ["0.00",1],
+        "quoted_total": ["1555.00",1],
+        "delivery": ["7 business days",1],
+        "warranty": ["12 months",1],
+        "payment_terms": ["Net 30",1],
+        "validity": ["January 31, 2027",1]
+      },
+      "line_items": [
+        {"description":["Display M24",1],"quantity":["10",1],"unit_price":["139.00",1]},
+        {"description":["Fixed Stand S12",1],"quantity":["10",1],"unit_price":["16.00",1]}
+      ],
+      "calculated_total": "1555.00",
+      "price_warnings": []
+    },
+    "j-ash.pdf": {
+      "page_count": 1,
+      "fields": {
+        "supplier": ["Ash Office Products",1],
+        "currency": ["USD",1],
+        "shipping": ["15.00",1],
+        "tax": ["0.00",1],
+        "other_charges": ["0.00",1],
+        "quoted_total": ["1426.00",1],
+        "delivery": ["5 business days",1],
+        "warranty": ["12 months",1],
+        "payment_terms": ["Net 30",1],
+        "validity": ["January 31, 2027",1]
+      },
+      "line_items": [
+        {"description":["Display M24",1],"quantity":["9",1],"unit_price":["136.00",1]},
+        {"description":["Adjustable Stand S10",1],"quantity":["11",1],"unit_price":["17.00",1]}
+      ],
+      "calculated_total": "1426.00",
+      "price_warnings": []
+    }
+  },
+  "groups": {
+    "matching-multiline": {
+      "pdfs": ["a-pine.pdf","b-marsh.pdf","c-field.pdf"],
+      "buyer_confirmed": true,
+      "scope_matches": true,
+      "expected_ranking": [["a-pine.pdf"],["c-field.pdf"],["b-marsh.pdf"]],
+      "reason": "All totals agree despite Marsh listing products in reverse order."
+    },
+    "buyer-unconfirmed": {
+      "pdfs": ["a-pine.pdf","b-marsh.pdf","c-field.pdf"],
+      "buyer_confirmed": false,
+      "scope_matches": false,
+      "expected_ranking": null,
+      "reason": "Buyer has not confirmed the comparison."
+    },
+    "omitted-charges": {
+      "pdfs": ["d-wren.pdf","e-lark.pdf","f-robin.pdf"],
+      "buyer_confirmed": true,
+      "scope_matches": true,
+      "expected_ranking": null,
+      "reason": "Lark omits shipping and tax. Its stated amount is not a calculated total."
+    },
+    "incorrect-quoted-total": {
+      "pdfs": ["d-wren.pdf","f-robin.pdf","g-finch.pdf"],
+      "buyer_confirmed": true,
+      "scope_matches": true,
+      "expected_ranking": null,
+      "reason": "Finch states USD 205.00 but its listed components total USD 210.00."
+    },
+    "different-currency": {
+      "pdfs": ["a-pine.pdf","b-marsh.pdf","h-elm.pdf"],
+      "buyer_confirmed": true,
+      "scope_matches": false,
+      "expected_ranking": null,
+      "reason": "Elm uses EUR. Retain EUR 1500.00 without conversion."
+    },
+    "different-product": {
+      "pdfs": ["a-pine.pdf","b-marsh.pdf","i-oak.pdf"],
+      "buyer_confirmed": true,
+      "scope_matches": false,
+      "expected_ranking": null,
+      "reason": "Oak offers a Fixed Stand S12 instead of the Adjustable Stand S10."
+    },
+    "different-quantity": {
+      "pdfs": ["a-pine.pdf","b-marsh.pdf","j-ash.pdf"],
+      "buyer_confirmed": true,
+      "scope_matches": false,
+      "expected_ranking": null,
+      "reason": "Ash has 9 displays and 11 stands instead of 10 each."
+    }
+  }
+}

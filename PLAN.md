@@ -105,13 +105,15 @@ Keep UI, extraction, normalization, and comparison logic separate.
 - [x] Add missing-field warnings.
 - [x] Attach document/page references to extracted fields.
 - [x] Add a basic comparison summary.
-- [ ] Allow users to correct extracted values.
-- [ ] Prepare at least 10 test quotations.
-- [ ] Record extraction errors and unsupported claims.
+- [x] Allow users to correct extracted values.
+- [x] Prepare at least 10 test quotations.
+- [x] Record extraction errors and unsupported claims.
 
 **Milestone:** Comparison results can be checked against source documents.
 
 **Line-item verification:** The three monitor-and-stand PDFs were parsed and analyzed in Streamlit with simulated Gemini responses. Calculated totals were USD 3,980 for BluePeak, USD 4,060 for Cedar, and USD 4,000 for Northstar. Tests checked the lowest-total marker, per-line page references, missing values, and ranking safeguards. Live Gemini verification for the updated samples is pending.
+
+**Week 2 verification:** The Streamlit tests covered restoring ranking after correcting omitted shipping, validating a complete draft, revising line items, and regenerating the summary. The separate [evaluation corpus](evaluation/README.md) contains ten manually labeled PDFs. The [live run](evaluation/results.json) checked 148 field values, 148 page-reference slots, and seven group rankings. Reviewers checked 28 summary statements. This run found zero extraction errors and zero unsupported summary statements.
 
 ### Week 3 — Evaluation and Demo Day
 

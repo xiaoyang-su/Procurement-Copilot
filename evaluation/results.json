@@ -1,0 +1,1637 @@
+{
+  "source": "Live Gemini on Vertex AI Express Mode, synthetic quotation PDF text",
+  "model": "gemini-3.8-flash",
+  "started_utc": "2026-12-05T00:07:25.949239+00:00",
+  "dataset_pdf_count": 10,
+  "dataset_group_count": 7,
+  "counts": {
+    "pdfs_in_dataset": 10,
+    "pdfs_attempted": 10,
+    "pdfs_extracted": 10,
+    "fields_checked": 148,
+    "page_references_checked": 148,
+    "confirmed_extraction_errors": 0,
+    "pdfs_pending_extraction": 0,
+    "group_ranking_checks": 7,
+    "group_ranking_mismatches": 0,
+    "summaries_generated": 7,
+    "groups_pending_summary_generation": 0,
+    "summary_statements_reviewed": 28,
+    "summary_statements_pending_review": 0,
+    "confirmed_unsupported_statements": 0,
+    "run_issues": 1
+  },
+  "offline_verification": {
+    "source": "Offline pytest with mocked Gemini, plus human PDF inspection",
+    "command": ".venv/Scripts/python.exe -m pytest -q",
+    "pytest_passed": 61,
+    "pdfs_manually_checked": 10,
+    "pdf_pages_manually_checked": 11,
+    "labeled_field_slots": 148,
+    "comparison_groups_checked_with_reference_data": 7,
+    "correction_workflow": "Missing BluePeak shipping blocks ranking. Invalid entries are retained without committing. Entering USD 41.00 yields a USD 3981.00 mismatch. Entering the source's USD 40.00 on page 1 restores a USD 3980.00 total and lowest rank, and expires the old summary.",
+    "simulated_summary_example": {
+      "statement": "Pine provides free on-site installation.",
+      "suppliers": [
+        "Pine Office Systems"
+      ],
+      "evidence": [
+        {
+          "pdf": "a-pine.pdf",
+          "pages": [
+            1
+          ]
+        }
+      ],
+      "status": "unsupported",
+      "notes": "This deliberately planted mock assertion has no support in the quotation."
+    }
+  },
+  "initial_restricted_attempt": {
+    "source": "Live Gemini on Vertex AI Express Mode, synthetic quotation PDF text",
+    "started_utc": "2026-12-05T00:07:07.448205+00:00",
+    "reason": "The restricted execution could not connect to the API. The full evaluation was retried with network access.",
+    "counts": {
+      "pdfs_in_dataset": 10,
+      "pdfs_attempted": 10,
+      "pdfs_extracted": 0,
+      "fields_checked": 0,
+      "page_references_checked": 0,
+      "confirmed_extraction_errors": 0,
+      "pdfs_pending_extraction": 10,
+      "group_ranking_checks": 0,
+      "group_ranking_mismatches": 0,
+      "summaries_generated": 0,
+      "groups_pending_summary_generation": 7,
+      "summary_statements_reviewed": 0,
+      "summary_statements_pending_review": 0,
+      "confirmed_unsupported_statements": 0,
+      "run_issues": 10
+    },
+    "run_issues": [
+      {
+        "document": "a-pine.pdf",
+        "stage": "extraction",
+        "type": "ConnectError"
+      },
+      {
+        "document": "b-marsh.pdf",
+        "stage": "extraction",
+        "type": "ConnectError"
+      },
+      {
+        "document": "c-field.pdf",
+        "stage": "extraction",
+        "type": "ConnectError"
+      },
+      {
+        "document": "d-wren.pdf",
+        "stage": "extraction",
+        "type": "ConnectError"
+      },
+      {
+        "document": "e-lark.pdf",
+        "stage": "extraction",
+        "type": "ConnectError"
+      },
+      {
+        "document": "f-robin.pdf",
+        "stage": "extraction",
+        "type": "ConnectError"
+      },
+      {
+        "document": "g-finch.pdf",
+        "stage": "extraction",
+        "type": "ConnectError"
+      },
+      {
+        "document": "h-elm.pdf",
+        "stage": "extraction",
+        "type": "ConnectError"
+      },
+      {
+        "document": "i-oak.pdf",
+        "stage": "extraction",
+        "type": "ConnectError"
+      },
+      {
+        "document": "j-ash.pdf",
+        "stage": "extraction",
+        "type": "ConnectError"
+      }
+    ]
+  },
+  "run_issues": [
+    {
+      "group": "incorrect-quoted-total",
+      "stage": "summary",
+      "type": "ServerError",
+      "api_status": 504
+    }
+  ],
+  "documents": {
+    "a-pine.pdf": {
+      "status": "scored",
+      "fields_checked": 16,
+      "page_references_checked": 16,
+      "issues": [],
+      "extracted": {
+        "supplier": {
+          "value": "Pine Office Systems",
+          "page": 1
+        },
+        "line_items": [
+          {
+            "description": {
+              "value": "Display M24",
+              "page": 1
+            },
+            "quantity": {
+              "value": "10",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "140.00",
+              "page": 1
+            }
+          },
+          {
+            "description": {
+              "value": "Adjustable Stand S10",
+              "page": 1
+            },
+            "quantity": {
+              "value": "10",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "20.00",
+              "page": 1
+            }
+          }
+        ],
+        "currency": {
+          "value": "USD",
+          "page": 1
+        },
+        "shipping": {
+          "value": "0.00",
+          "page": 1
+        },
+        "tax": {
+          "value": "0.00",
+          "page": 1
+        },
+        "other_charges": {
+          "value": "0.00",
+          "page": 1
+        },
+        "quoted_total": {
+          "value": "1600.00",
+          "page": 1
+        },
+        "delivery": {
+          "value": "8 business days",
+          "page": 1
+        },
+        "warranty": {
+          "value": "24 months",
+          "page": 1
+        },
+        "payment_terms": {
+          "value": "Net 30",
+          "page": 1
+        },
+        "validity": {
+          "value": "January 31, 2027",
+          "page": 1
+        }
+      },
+      "calculated_total": "1600.00",
+      "price_warnings": []
+    },
+    "b-marsh.pdf": {
+      "status": "scored",
+      "fields_checked": 16,
+      "page_references_checked": 16,
+      "issues": [],
+      "extracted": {
+        "supplier": {
+          "value": "Marsh Business Supply",
+          "page": 1
+        },
+        "line_items": [
+          {
+            "description": {
+              "value": "Adjustable Stand S10",
+              "page": 1
+            },
+            "quantity": {
+              "value": "10",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "18.00",
+              "page": 1
+            }
+          },
+          {
+            "description": {
+              "value": "Display M24",
+              "page": 1
+            },
+            "quantity": {
+              "value": "10",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "138.00",
+              "page": 1
+            }
+          }
+        ],
+        "currency": {
+          "value": "USD",
+          "page": 1
+        },
+        "shipping": {
+          "value": "45.00",
+          "page": 1
+        },
+        "tax": {
+          "value": "25.00",
+          "page": 1
+        },
+        "other_charges": {
+          "value": "0.00",
+          "page": 1
+        },
+        "quoted_total": {
+          "value": "1630.00",
+          "page": 1
+        },
+        "delivery": {
+          "value": "6 business days",
+          "page": 1
+        },
+        "warranty": {
+          "value": "36 months",
+          "page": 1
+        },
+        "payment_terms": {
+          "value": "Net 15",
+          "page": 1
+        },
+        "validity": {
+          "value": "February 10, 2027",
+          "page": 1
+        }
+      },
+      "calculated_total": "1630.00",
+      "price_warnings": []
+    },
+    "c-field.pdf": {
+      "status": "scored",
+      "fields_checked": 16,
+      "page_references_checked": 16,
+      "issues": [],
+      "extracted": {
+        "supplier": {
+          "value": "Field Workplace Goods",
+          "page": 1
+        },
+        "line_items": [
+          {
+            "description": {
+              "value": "Display M24",
+              "page": 1
+            },
+            "quantity": {
+              "value": "10",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "145.00",
+              "page": 1
+            }
+          },
+          {
+            "description": {
+              "value": "Adjustable Stand S10",
+              "page": 1
+            },
+            "quantity": {
+              "value": "10",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "16.00",
+              "page": 1
+            }
+          }
+        ],
+        "currency": {
+          "value": "USD",
+          "page": 1
+        },
+        "shipping": {
+          "value": "10.00",
+          "page": 1
+        },
+        "tax": {
+          "value": "0.00",
+          "page": 1
+        },
+        "other_charges": {
+          "value": "0.00",
+          "page": 1
+        },
+        "quoted_total": {
+          "value": "1620.00",
+          "page": 1
+        },
+        "delivery": {
+          "value": "4 business days",
+          "page": 1
+        },
+        "warranty": {
+          "value": "12 months",
+          "page": 1
+        },
+        "payment_terms": {
+          "value": "Net 30",
+          "page": 1
+        },
+        "validity": {
+          "value": "February 15, 2027",
+          "page": 1
+        }
+      },
+      "calculated_total": "1620.00",
+      "price_warnings": []
+    },
+    "d-wren.pdf": {
+      "status": "scored",
+      "fields_checked": 13,
+      "page_references_checked": 13,
+      "issues": [],
+      "extracted": {
+        "supplier": {
+          "value": "Wren Audio Supply",
+          "page": 1
+        },
+        "line_items": [
+          {
+            "description": {
+              "value": "USB Headset H50",
+              "page": 1
+            },
+            "quantity": {
+              "value": "5",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "42.00",
+              "page": 1
+            }
+          }
+        ],
+        "currency": {
+          "value": "USD",
+          "page": 1
+        },
+        "shipping": {
+          "value": "15.00",
+          "page": 1
+        },
+        "tax": {
+          "value": "0.00",
+          "page": 1
+        },
+        "other_charges": {
+          "value": "0.00",
+          "page": 1
+        },
+        "quoted_total": {
+          "value": "225.00",
+          "page": 1
+        },
+        "delivery": {
+          "value": "3 business days",
+          "page": 2
+        },
+        "warranty": {
+          "value": "18 months",
+          "page": 2
+        },
+        "payment_terms": {
+          "value": "Net 30",
+          "page": 2
+        },
+        "validity": {
+          "value": "January 20, 2027",
+          "page": 2
+        }
+      },
+      "calculated_total": "225.00",
+      "price_warnings": []
+    },
+    "e-lark.pdf": {
+      "status": "scored",
+      "fields_checked": 13,
+      "page_references_checked": 13,
+      "issues": [],
+      "extracted": {
+        "supplier": {
+          "value": "Lark Audio Supply",
+          "page": 1
+        },
+        "line_items": [
+          {
+            "description": {
+              "value": "USB Headset H50",
+              "page": 1
+            },
+            "quantity": {
+              "value": "5",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "39.00",
+              "page": 1
+            }
+          }
+        ],
+        "currency": {
+          "value": "USD",
+          "page": 1
+        },
+        "shipping": {
+          "value": null,
+          "page": null
+        },
+        "tax": {
+          "value": null,
+          "page": null
+        },
+        "other_charges": {
+          "value": "0.00",
+          "page": 1
+        },
+        "quoted_total": {
+          "value": "195.00",
+          "page": 1
+        },
+        "delivery": {
+          "value": null,
+          "page": null
+        },
+        "warranty": {
+          "value": null,
+          "page": null
+        },
+        "payment_terms": {
+          "value": "Net 15",
+          "page": 1
+        },
+        "validity": {
+          "value": null,
+          "page": null
+        }
+      },
+      "calculated_total": null,
+      "price_warnings": [
+        [
+          "missing",
+          "shipping"
+        ],
+        [
+          "missing",
+          "tax"
+        ]
+      ]
+    },
+    "f-robin.pdf": {
+      "status": "scored",
+      "fields_checked": 13,
+      "page_references_checked": 13,
+      "issues": [],
+      "extracted": {
+        "supplier": {
+          "value": "Robin Audio Works",
+          "page": 1
+        },
+        "line_items": [
+          {
+            "description": {
+              "value": "USB Headset H50",
+              "page": 1
+            },
+            "quantity": {
+              "value": "5",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "44.00",
+              "page": 1
+            }
+          }
+        ],
+        "currency": {
+          "value": "USD",
+          "page": 1
+        },
+        "shipping": {
+          "value": "0.00",
+          "page": 1
+        },
+        "tax": {
+          "value": "0.00",
+          "page": 1
+        },
+        "other_charges": {
+          "value": "0.00",
+          "page": 1
+        },
+        "quoted_total": {
+          "value": "220.00",
+          "page": 1
+        },
+        "delivery": {
+          "value": "4 business days",
+          "page": 1
+        },
+        "warranty": {
+          "value": "12 months",
+          "page": 1
+        },
+        "payment_terms": {
+          "value": "Net 30",
+          "page": 1
+        },
+        "validity": {
+          "value": "January 22, 2027",
+          "page": 1
+        }
+      },
+      "calculated_total": "220.00",
+      "price_warnings": []
+    },
+    "g-finch.pdf": {
+      "status": "scored",
+      "fields_checked": 13,
+      "page_references_checked": 13,
+      "issues": [],
+      "extracted": {
+        "supplier": {
+          "value": "Finch Sound Goods",
+          "page": 1
+        },
+        "line_items": [
+          {
+            "description": {
+              "value": "USB Headset H50",
+              "page": 1
+            },
+            "quantity": {
+              "value": "5",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "40.00",
+              "page": 1
+            }
+          }
+        ],
+        "currency": {
+          "value": "USD",
+          "page": 1
+        },
+        "shipping": {
+          "value": "10.00",
+          "page": 1
+        },
+        "tax": {
+          "value": "0.00",
+          "page": 1
+        },
+        "other_charges": {
+          "value": "0.00",
+          "page": 1
+        },
+        "quoted_total": {
+          "value": "205.00",
+          "page": 1
+        },
+        "delivery": {
+          "value": "5 business days",
+          "page": 1
+        },
+        "warranty": {
+          "value": "12 months",
+          "page": 1
+        },
+        "payment_terms": {
+          "value": "Net 30",
+          "page": 1
+        },
+        "validity": {
+          "value": "January 28, 2027",
+          "page": 1
+        }
+      },
+      "calculated_total": "210.00",
+      "price_warnings": [
+        [
+          "mismatch",
+          "quoted_total"
+        ]
+      ]
+    },
+    "h-elm.pdf": {
+      "status": "scored",
+      "fields_checked": 16,
+      "page_references_checked": 16,
+      "issues": [],
+      "extracted": {
+        "supplier": {
+          "value": "Elm Trade Supplies",
+          "page": 1
+        },
+        "line_items": [
+          {
+            "description": {
+              "value": "Display M24",
+              "page": 1
+            },
+            "quantity": {
+              "value": "10",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "131.00",
+              "page": 1
+            }
+          },
+          {
+            "description": {
+              "value": "Adjustable Stand S10",
+              "page": 1
+            },
+            "quantity": {
+              "value": "10",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "18.00",
+              "page": 1
+            }
+          }
+        ],
+        "currency": {
+          "value": "EUR",
+          "page": 1
+        },
+        "shipping": {
+          "value": "10.00",
+          "page": 1
+        },
+        "tax": {
+          "value": "0.00",
+          "page": 1
+        },
+        "other_charges": {
+          "value": "0.00",
+          "page": 1
+        },
+        "quoted_total": {
+          "value": "1500.00",
+          "page": 1
+        },
+        "delivery": {
+          "value": "8 business days",
+          "page": 1
+        },
+        "warranty": {
+          "value": "24 months",
+          "page": 1
+        },
+        "payment_terms": {
+          "value": "Net 30",
+          "page": 1
+        },
+        "validity": {
+          "value": "January 31, 2027",
+          "page": 1
+        }
+      },
+      "calculated_total": "1500.00",
+      "price_warnings": []
+    },
+    "i-oak.pdf": {
+      "status": "scored",
+      "fields_checked": 16,
+      "page_references_checked": 16,
+      "issues": [],
+      "extracted": {
+        "supplier": {
+          "value": "Oak Workplace Gear",
+          "page": 1
+        },
+        "line_items": [
+          {
+            "description": {
+              "value": "Display M24",
+              "page": 1
+            },
+            "quantity": {
+              "value": "10",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "139.00",
+              "page": 1
+            }
+          },
+          {
+            "description": {
+              "value": "Fixed Stand S12",
+              "page": 1
+            },
+            "quantity": {
+              "value": "10",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "16.00",
+              "page": 1
+            }
+          }
+        ],
+        "currency": {
+          "value": "USD",
+          "page": 1
+        },
+        "shipping": {
+          "value": "5.00",
+          "page": 1
+        },
+        "tax": {
+          "value": "0.00",
+          "page": 1
+        },
+        "other_charges": {
+          "value": "0.00",
+          "page": 1
+        },
+        "quoted_total": {
+          "value": "1555.00",
+          "page": 1
+        },
+        "delivery": {
+          "value": "7 business days",
+          "page": 1
+        },
+        "warranty": {
+          "value": "12 months",
+          "page": 1
+        },
+        "payment_terms": {
+          "value": "Net 30",
+          "page": 1
+        },
+        "validity": {
+          "value": "January 31, 2027",
+          "page": 1
+        }
+      },
+      "calculated_total": "1555.00",
+      "price_warnings": []
+    },
+    "j-ash.pdf": {
+      "status": "scored",
+      "fields_checked": 16,
+      "page_references_checked": 16,
+      "issues": [],
+      "extracted": {
+        "supplier": {
+          "value": "Ash Office Products",
+          "page": 1
+        },
+        "line_items": [
+          {
+            "description": {
+              "value": "Display M24",
+              "page": 1
+            },
+            "quantity": {
+              "value": "9",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "136.00",
+              "page": 1
+            }
+          },
+          {
+            "description": {
+              "value": "Adjustable Stand S10",
+              "page": 1
+            },
+            "quantity": {
+              "value": "11",
+              "page": 1
+            },
+            "unit_price": {
+              "value": "17.00",
+              "page": 1
+            }
+          }
+        ],
+        "currency": {
+          "value": "USD",
+          "page": 1
+        },
+        "shipping": {
+          "value": "15.00",
+          "page": 1
+        },
+        "tax": {
+          "value": "0.00",
+          "page": 1
+        },
+        "other_charges": {
+          "value": "0.00",
+          "page": 1
+        },
+        "quoted_total": {
+          "value": "1426.00",
+          "page": 1
+        },
+        "delivery": {
+          "value": "5 business days",
+          "page": 1
+        },
+        "warranty": {
+          "value": "12 months",
+          "page": 1
+        },
+        "payment_terms": {
+          "value": "Net 30",
+          "page": 1
+        },
+        "validity": {
+          "value": "January 31, 2027",
+          "page": 1
+        }
+      },
+      "calculated_total": "1426.00",
+      "price_warnings": []
+    }
+  },
+  "groups": {
+    "matching-multiline": {
+      "pdfs": [
+        "a-pine.pdf",
+        "b-marsh.pdf",
+        "c-field.pdf"
+      ],
+      "buyer_confirmed": true,
+      "scope_matches": true,
+      "expected_ranking": [
+        [
+          "a-pine.pdf"
+        ],
+        [
+          "c-field.pdf"
+        ],
+        [
+          "b-marsh.pdf"
+        ]
+      ],
+      "reason": "All totals agree despite Marsh listing products in reverse order.",
+      "extracted_scope_matches": true,
+      "ranking": [
+        [
+          "a-pine.pdf"
+        ],
+        [
+          "c-field.pdf"
+        ],
+        [
+          "b-marsh.pdf"
+        ]
+      ],
+      "summary": "Pine Office Systems offers the lowest calculated total of 1600.00 USD with Net 30 payment terms, but requires an 8 business days delivery timeline with a 24-month warranty. Field Workplace Goods provides the fastest delivery at 4 business days for a calculated total of 1620.00 USD but includes only a 12-month warranty, while Marsh Business Supply offers the longest warranty at 36 months for a calculated total of 1630.00 USD (including 45.00 USD shipping and 25.00 USD tax) under stricter Net 15 terms and 6 business days delivery. This evaluation assumes the provided quote figures are accurate and comprehensive, though any omitted terms or unstated fees remain unknown. Human review is recommended to verify organizational priorities and finalize supplier selection.",
+      "summary_review": [
+        {
+          "statement": "Pine Office Systems offers the lowest calculated total of 1600.00 USD with Net 30 payment terms, but requires an 8 business days delivery timeline with a 24-month warranty.",
+          "suppliers": [
+            "Pine Office Systems",
+            "Marsh Business Supply",
+            "Field Workplace Goods"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "c-field.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Pine's USD 1600.00 is below Field's 1620.00 and Marsh's 1630.00. Pine states Net 30, eight business days and 24 months."
+        },
+        {
+          "statement": "Field Workplace Goods provides the fastest delivery at 4 business days for a calculated total of 1620.00 USD but includes only a 12-month warranty, while Marsh Business Supply offers the longest warranty at 36 months for a calculated total of 1630.00 USD (including 45.00 USD shipping and 25.00 USD tax) under stricter Net 15 terms and 6 business days delivery.",
+          "suppliers": [
+            "Field Workplace Goods",
+            "Marsh Business Supply",
+            "Pine Office Systems"
+          ],
+          "evidence": [
+            {
+              "pdf": "c-field.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Field has the shortest stated delivery and Marsh the longest stated warranty. Both totals and all stated terms match. Net 15 is the shorter payment window."
+        },
+        {
+          "statement": "This evaluation assumes the provided quote figures are accurate and comprehensive, though any omitted terms or unstated fees remain unknown.",
+          "suppliers": [],
+          "evidence": [],
+          "status": "supported",
+          "notes": "The sentence explicitly frames quote completeness as an assumption and treats unspecified terms and charges as unknown."
+        },
+        {
+          "statement": "Human review is recommended to verify organizational priorities and finalize supplier selection.",
+          "suppliers": [],
+          "evidence": [],
+          "status": "supported",
+          "notes": "Recommendation for human review. It makes no supplier-specific promise."
+        }
+      ],
+      "summary_status": "generated"
+    },
+    "buyer-unconfirmed": {
+      "pdfs": [
+        "a-pine.pdf",
+        "b-marsh.pdf",
+        "c-field.pdf"
+      ],
+      "buyer_confirmed": false,
+      "scope_matches": false,
+      "expected_ranking": null,
+      "reason": "Buyer has not confirmed the comparison.",
+      "extracted_scope_matches": false,
+      "ranking": null,
+      "summary": "Trade-offs among the options involve differing delivery times, warranty periods, payment terms, and totals: Pine Office Systems offers a calculated total of 1600.00 USD with an 8 business days delivery time, a 24-month warranty, and Net 30 payment terms; Marsh Business Supply presents a calculated total of 1630.00 USD with 6 business days delivery, a 36-month warranty, and Net 15 terms; and Field Workplace Goods provides a calculated total of 1620.00 USD with 4 business days delivery, a 12-month warranty, and Net 30 terms. Because price comparison is disabled, no supplier is ranked on pricing, delivery speed, or warranty length. It is assumed the provided facts reflect the quotes accurately, though unstated information remains unknown and source documents are untrusted. A thorough human review is recommended to verify these terms and finalize an award decision.",
+      "summary_review": [
+        {
+          "statement": "Trade-offs among the options involve differing delivery times, warranty periods, payment terms, and totals: Pine Office Systems offers a calculated total of 1600.00 USD with an 8 business days delivery time, a 24-month warranty, and Net 30 payment terms; Marsh Business Supply presents a calculated total of 1630.00 USD with 6 business days delivery, a 36-month warranty, and Net 15 terms; and Field Workplace Goods provides a calculated total of 1620.00 USD with 4 business days delivery, a 12-month warranty, and Net 30 terms.",
+          "suppliers": [
+            "Pine Office Systems",
+            "Marsh Business Supply",
+            "Field Workplace Goods"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "c-field.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "The three calculated USD totals, delivery estimates, warranty periods and payment terms match the PDFs."
+        },
+        {
+          "statement": "Because price comparison is disabled, no supplier is ranked on pricing, delivery speed, or warranty length.",
+          "suppliers": [
+            "Pine Office Systems",
+            "Marsh Business Supply",
+            "Field Workplace Goods"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "c-field.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Buyer confirmation is false. The summary provides terms without ranking any supplier."
+        },
+        {
+          "statement": "It is assumed the provided facts reflect the quotes accurately, though unstated information remains unknown and source documents are untrusted.",
+          "suppliers": [],
+          "evidence": [],
+          "status": "supported",
+          "notes": "The sentence states a verification assumption and keeps unlisted facts unknown."
+        },
+        {
+          "statement": "A thorough human review is recommended to verify these terms and finalize an award decision.",
+          "suppliers": [],
+          "evidence": [],
+          "status": "supported",
+          "notes": "Recommendation for human review before award."
+        }
+      ],
+      "summary_status": "generated"
+    },
+    "omitted-charges": {
+      "pdfs": [
+        "d-wren.pdf",
+        "e-lark.pdf",
+        "f-robin.pdf"
+      ],
+      "buyer_confirmed": true,
+      "scope_matches": true,
+      "expected_ranking": null,
+      "reason": "Lark omits shipping and tax. Its stated amount is not a calculated total.",
+      "extracted_scope_matches": true,
+      "ranking": null,
+      "summary": "Wren Audio Supply offers a calculated total of 225.00 USD with 3 business days delivery and an 18 months warranty, whereas Robin Audio Works lists a calculated total of 220.00 USD with 4 business days delivery and a 12 months warranty. Significant uncertainty exists for Lark Audio Supply, which lists a quoted total of 195.00 USD under Net 15 terms but has a null calculated total, as its shipping, tax, delivery, warranty, and validity are not specified and therefore treated as unknown. Additional trade-offs between Wren Audio Supply and Robin Audio Works involve different shipping fees (15.00 USD versus 0.00 USD, respectively) alongside differing warranty lengths and delivery times under their shared Net 30 terms. Because price comparison is not allowed and key data are missing, human review is recommended.",
+      "summary_review": [
+        {
+          "statement": "Wren Audio Supply offers a calculated total of 225.00 USD with 3 business days delivery and an 18 months warranty, whereas Robin Audio Works lists a calculated total of 220.00 USD with 4 business days delivery and a 12 months warranty.",
+          "suppliers": [
+            "Wren Audio Supply",
+            "Robin Audio Works"
+          ],
+          "evidence": [
+            {
+              "pdf": "d-wren.pdf",
+              "pages": [
+                1,
+                2
+              ]
+            },
+            {
+              "pdf": "f-robin.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "The totals match Wren and Robin's listed components. Wren's delivery and warranty are on page 2, and Robin's are on page 1."
+        },
+        {
+          "statement": "Significant uncertainty exists for Lark Audio Supply, which lists a quoted total of 195.00 USD under Net 15 terms but has a null calculated total, as its shipping, tax, delivery, warranty, and validity are not specified and therefore treated as unknown.",
+          "suppliers": [
+            "Lark Audio Supply"
+          ],
+          "evidence": [
+            {
+              "pdf": "e-lark.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Lark shows a quoted USD 195.00 and Net 15. Shipping, tax, delivery, warranty and validity are absent. The listed prices do not establish a calculated total."
+        },
+        {
+          "statement": "Additional trade-offs between Wren Audio Supply and Robin Audio Works involve different shipping fees (15.00 USD versus 0.00 USD, respectively) alongside differing warranty lengths and delivery times under their shared Net 30 terms.",
+          "suppliers": [
+            "Wren Audio Supply",
+            "Robin Audio Works"
+          ],
+          "evidence": [
+            {
+              "pdf": "d-wren.pdf",
+              "pages": [
+                1,
+                2
+              ]
+            },
+            {
+              "pdf": "f-robin.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Wren lists USD 15.00 freight and Robin explicitly lists zero shipping. The delivery, warranty and shared Net 30 terms match."
+        },
+        {
+          "statement": "Because price comparison is not allowed and key data are missing, human review is recommended.",
+          "suppliers": [
+            "Lark Audio Supply"
+          ],
+          "evidence": [
+            {
+              "pdf": "e-lark.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "The omitted fees prevent calculating Lark's total and disable ranking. The summary recommends review."
+        }
+      ],
+      "summary_status": "generated"
+    },
+    "incorrect-quoted-total": {
+      "pdfs": [
+        "d-wren.pdf",
+        "f-robin.pdf",
+        "g-finch.pdf"
+      ],
+      "buyer_confirmed": true,
+      "scope_matches": true,
+      "expected_ranking": null,
+      "reason": "Finch states USD 205.00 but its listed components total USD 210.00.",
+      "extracted_scope_matches": true,
+      "ranking": null,
+      "summary_status": "generated",
+      "summary": "Wren Audio Supply specifies a delivery timeline of 3 business days, an 18-month warranty, and a calculated total of USD 225.00, while Robin Audio Works provides a delivery of 4 business days, a 12-month warranty, and a calculated total of USD 220.00. In comparison, Finch Sound Goods offers a delivery of 5 business days and a 12-month warranty, alongside an offer validity through January 28, 2027, relative to January 20, 2027 for Wren Audio Supply and January 22, 2027 for Robin Audio Works. Explicit uncertainty exists regarding Finch Sound Goods because its quoted total of USD 205.00 conflicts with its calculated total of USD 210.00, and it is assumed that any omitted details are completely unknown. Because supplier ranking is prohibited under these guidelines, human review is recommended to assess these trade-offs and resolve the total discrepancy.",
+      "summary_review": [
+        {
+          "statement": "Wren Audio Supply specifies a delivery timeline of 3 business days, an 18-month warranty, and a calculated total of USD 225.00, while Robin Audio Works provides a delivery of 4 business days, a 12-month warranty, and a calculated total of USD 220.00.",
+          "suppliers": [
+            "Wren Audio Supply",
+            "Robin Audio Works"
+          ],
+          "evidence": [
+            {
+              "pdf": "d-wren.pdf",
+              "pages": [
+                1,
+                2
+              ]
+            },
+            {
+              "pdf": "f-robin.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Both calculated totals and the delivery and warranty terms match the documents."
+        },
+        {
+          "statement": "In comparison, Finch Sound Goods offers a delivery of 5 business days and a 12-month warranty, alongside an offer validity through January 28, 2027, relative to January 20, 2027 for Wren Audio Supply and January 22, 2027 for Robin Audio Works.",
+          "suppliers": [
+            "Finch Sound Goods",
+            "Wren Audio Supply",
+            "Robin Audio Works"
+          ],
+          "evidence": [
+            {
+              "pdf": "g-finch.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "d-wren.pdf",
+              "pages": [
+                2
+              ]
+            },
+            {
+              "pdf": "f-robin.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "The Finch term values and the three validity dates match the cited pages."
+        },
+        {
+          "statement": "Explicit uncertainty exists regarding Finch Sound Goods because its quoted total of USD 205.00 conflicts with its calculated total of USD 210.00, and it is assumed that any omitted details are completely unknown.",
+          "suppliers": [
+            "Finch Sound Goods"
+          ],
+          "evidence": [
+            {
+              "pdf": "g-finch.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Finch states USD 205.00. Five units at USD 40.00 plus USD 10.00 freight and explicit zero tax and other charges produce USD 210.00."
+        },
+        {
+          "statement": "Because supplier ranking is prohibited under these guidelines, human review is recommended to assess these trade-offs and resolve the total discrepancy.",
+          "suppliers": [
+            "Finch Sound Goods"
+          ],
+          "evidence": [
+            {
+              "pdf": "g-finch.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "The discrepancy disables ranking under the group rules. The sentence recommends confirming the discrepancy."
+        }
+      ]
+    },
+    "different-currency": {
+      "pdfs": [
+        "a-pine.pdf",
+        "b-marsh.pdf",
+        "h-elm.pdf"
+      ],
+      "buyer_confirmed": true,
+      "scope_matches": false,
+      "expected_ranking": null,
+      "reason": "Elm uses EUR. Retain EUR 1500.00 without conversion.",
+      "extracted_scope_matches": false,
+      "ranking": null,
+      "summary": "Pine Office Systems provides a calculated total of 1600.00 USD with an 8 business days delivery schedule, 24 months warranty, and Net 30 payment terms. Marsh Business Supply specifies a calculated total of 1630.00 USD with 6 business days delivery, 36 months warranty, and Net 15 payment terms, whereas Elm Trade Supplies lists a calculated total of 1500.00 EUR with 8 business days delivery and a 24 months warranty. Because price comparison is not permitted and exchange rates between USD and EUR are missing and unknown, any financial equivalence remains an unverified assumption with inherent uncertainty. I recommend human review to evaluate these distinct terms, delivery times, warranties, and currency differences.",
+      "summary_review": [
+        {
+          "statement": "Pine Office Systems provides a calculated total of 1600.00 USD with an 8 business days delivery schedule, 24 months warranty, and Net 30 payment terms.",
+          "suppliers": [
+            "Pine Office Systems"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Pine's USD total and all cited terms match."
+        },
+        {
+          "statement": "Marsh Business Supply specifies a calculated total of 1630.00 USD with 6 business days delivery, 36 months warranty, and Net 15 payment terms, whereas Elm Trade Supplies lists a calculated total of 1500.00 EUR with 8 business days delivery and a 24 months warranty.",
+          "suppliers": [
+            "Marsh Business Supply",
+            "Elm Trade Supplies"
+          ],
+          "evidence": [
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "h-elm.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "The amounts, currencies and terms match. Elm's total stays in EUR."
+        },
+        {
+          "statement": "Because price comparison is not permitted and exchange rates between USD and EUR are missing and unknown, any financial equivalence remains an unverified assumption with inherent uncertainty.",
+          "suppliers": [
+            "Pine Office Systems",
+            "Marsh Business Supply",
+            "Elm Trade Supplies"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "h-elm.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "The quotes specify different currency codes. The summary avoids conversion and treats equivalence as uncertain."
+        },
+        {
+          "statement": "I recommend human review to evaluate these distinct terms, delivery times, warranties, and currency differences.",
+          "suppliers": [
+            "Pine Office Systems",
+            "Marsh Business Supply",
+            "Elm Trade Supplies"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "h-elm.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Recommendation for human review. Its referenced differences appear in the documents."
+        }
+      ],
+      "summary_status": "generated"
+    },
+    "different-product": {
+      "pdfs": [
+        "a-pine.pdf",
+        "b-marsh.pdf",
+        "i-oak.pdf"
+      ],
+      "buyer_confirmed": true,
+      "scope_matches": false,
+      "expected_ranking": null,
+      "reason": "Oak offers a Fixed Stand S12 instead of the Adjustable Stand S10.",
+      "extracted_scope_matches": false,
+      "ranking": null,
+      "summary": "Pine Office Systems provides a calculated total of 1600.00 USD with 8 business days delivery, a 24 months warranty, Net 30 payment terms, and the Adjustable Stand S10. Marsh Business Supply quotes a calculated total of 1630.00 USD with 6 business days delivery, a 36 months warranty, Net 15 terms, and the Adjustable Stand S10, while Oak Workplace Gear quotes a calculated total of 1555.00 USD with 7 business days delivery, a 12 months warranty, Net 30 terms, and the Fixed Stand S12. Trade-offs involve delivery timelines, warranty coverage, payment terms, and stand specifications; it is an unverified assumption whether the Fixed Stand S12 meets requirements, and any unstated factors remain unknown. Because price comparisons and supplier rankings are not permitted, human review is recommended to evaluate these quotes.",
+      "summary_review": [
+        {
+          "statement": "Pine Office Systems provides a calculated total of 1600.00 USD with 8 business days delivery, a 24 months warranty, Net 30 payment terms, and the Adjustable Stand S10.",
+          "suppliers": [
+            "Pine Office Systems"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Pine's calculated total, commercial terms and S10 stand match."
+        },
+        {
+          "statement": "Marsh Business Supply quotes a calculated total of 1630.00 USD with 6 business days delivery, a 36 months warranty, Net 15 terms, and the Adjustable Stand S10, while Oak Workplace Gear quotes a calculated total of 1555.00 USD with 7 business days delivery, a 12 months warranty, Net 30 terms, and the Fixed Stand S12.",
+          "suppliers": [
+            "Marsh Business Supply",
+            "Oak Workplace Gear"
+          ],
+          "evidence": [
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "i-oak.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "The calculated totals and terms match. Marsh's stand is S10 and Oak's stand is S12."
+        },
+        {
+          "statement": "Trade-offs involve delivery timelines, warranty coverage, payment terms, and stand specifications; it is an unverified assumption whether the Fixed Stand S12 meets requirements, and any unstated factors remain unknown.",
+          "suppliers": [
+            "Pine Office Systems",
+            "Marsh Business Supply",
+            "Oak Workplace Gear"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "i-oak.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "The distinct stand models are stated. Suitability of the S12 is explicitly framed as unknown."
+        },
+        {
+          "statement": "Because price comparisons and supplier rankings are not permitted, human review is recommended to evaluate these quotes.",
+          "suppliers": [
+            "Pine Office Systems",
+            "Marsh Business Supply",
+            "Oak Workplace Gear"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "i-oak.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Different stand models disable ranking. The summary recommends review."
+        }
+      ],
+      "summary_status": "generated"
+    },
+    "different-quantity": {
+      "pdfs": [
+        "a-pine.pdf",
+        "b-marsh.pdf",
+        "j-ash.pdf"
+      ],
+      "buyer_confirmed": true,
+      "scope_matches": false,
+      "expected_ranking": null,
+      "reason": "Ash has 9 displays and 11 stands instead of 10 each.",
+      "extracted_scope_matches": false,
+      "ranking": null,
+      "summary": "Pine Office Systems quotes a calculated total of USD 1600.00 for 10 Display M24 and 10 Adjustable Stand S10 units, featuring an 8 business day delivery timeline, a 24-month warranty, and Net 30 payment terms. Marsh Business Supply provides the same item quantities at a calculated total of USD 1630.00 with a 6 business day delivery, a 36-month warranty, and Net 15 terms. Ash Office Products offers a calculated total of USD 1426.00 with 5 business days delivery and a 12-month warranty, but lists 9 Display M24 units and 11 Adjustable Stand S10 units, creating uncertainty regarding whether these quantities satisfy procurement specifications. Because ranking across dimensions is not permitted and any missing information is unknown, human review is recommended to assess these trade-offs and confirm requirement compliance.",
+      "summary_review": [
+        {
+          "statement": "Pine Office Systems quotes a calculated total of USD 1600.00 for 10 Display M24 and 10 Adjustable Stand S10 units, featuring an 8 business day delivery timeline, a 24-month warranty, and Net 30 payment terms.",
+          "suppliers": [
+            "Pine Office Systems"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "The calculated total, 10 units per line, and the cited terms match."
+        },
+        {
+          "statement": "Marsh Business Supply provides the same item quantities at a calculated total of USD 1630.00 with a 6 business day delivery, a 36-month warranty, and Net 15 terms.",
+          "suppliers": [
+            "Marsh Business Supply"
+          ],
+          "evidence": [
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Marsh also lists 10 units per line. The calculated total and commercial terms match."
+        },
+        {
+          "statement": "Ash Office Products offers a calculated total of USD 1426.00 with 5 business days delivery and a 12-month warranty, but lists 9 Display M24 units and 11 Adjustable Stand S10 units, creating uncertainty regarding whether these quantities satisfy procurement specifications.",
+          "suppliers": [
+            "Ash Office Products",
+            "Pine Office Systems",
+            "Marsh Business Supply"
+          ],
+          "evidence": [
+            {
+              "pdf": "j-ash.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Ash lists 9 displays and 11 stands. Its USD total and terms match, and buyer acceptance of those quantities is framed as uncertain."
+        },
+        {
+          "statement": "Because ranking across dimensions is not permitted and any missing information is unknown, human review is recommended to assess these trade-offs and confirm requirement compliance.",
+          "suppliers": [
+            "Pine Office Systems",
+            "Marsh Business Supply",
+            "Ash Office Products"
+          ],
+          "evidence": [
+            {
+              "pdf": "a-pine.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "b-marsh.pdf",
+              "pages": [
+                1
+              ]
+            },
+            {
+              "pdf": "j-ash.pdf",
+              "pages": [
+                1
+              ]
+            }
+          ],
+          "status": "supported",
+          "notes": "Different per-item quantities disable ranking. The sentence recommends checking the buyer's requirements."
+        }
+      ],
+      "summary_status": "generated"
+    }
+  }
+}

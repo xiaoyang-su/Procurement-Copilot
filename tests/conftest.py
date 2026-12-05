@@ -1,3 +1,4 @@
+import dotenv
 import httpx
 import pytest
 
@@ -10,6 +11,14 @@ def block_real_http(monkeypatch):
         pytest.fail("Tests must mock Gemini requests.")
 
     monkeypatch.setattr(httpx.Client, "send", reject_request)
+    monkeypatch.setattr(httpx.AsyncClient, "send", reject_request)
+
+
+@pytest.fixture(autouse=True)
+def ignore_local_dotenv(monkeypatch):
+    monkeypatch.setattr(dotenv, "load_dotenv", lambda *args, **kwargs: False)
+    monkeypatch.delenv("GOOGLE_API_KEY", raising=False)
+    monkeypatch.delenv("GEMINI_MODEL", raising=False)
 
 
 @pytest.fixture

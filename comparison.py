@@ -5,6 +5,9 @@ from decimal import Decimal, InvalidOperation
 
 from models import ExtractedField, LineItem, Quotation
 
+CHARGE_FIELDS = ("shipping", "tax", "other_charges")
+NUMERIC_FIELDS = (*CHARGE_FIELDS, "quoted_total", "quantity", "unit_price")
+
 
 def number(value: str | None) -> Decimal | None:
     if value is None:
@@ -31,7 +34,7 @@ def calculated_total(quote: Quotation) -> Decimal | None:
     if not quote.line_items or any(not (item.description.value or "").strip() for item in quote.line_items):
         return None
     components = [line_subtotal(item) for item in quote.line_items]
-    components.extend(number(field.value) for field in (quote.shipping, quote.tax, quote.other_charges))
+    components.extend(number(getattr(quote, key).value) for key in CHARGE_FIELDS)
     if any(value is None for value in components):
         return None
     return sum(components, Decimal(0))
@@ -79,6 +82,57 @@ def comparison_eligible(quotes: list[Quotation], confirmed: bool) -> bool:
         if total is None or (quoted and quoted.strip() and number(quoted) != total):
             return False
     return True
+
+
+def price_warnings(quote: Quotation, total: Decimal | None) -> list[tuple[str, str]]:
+    """Return displayable issues with stable field paths for evaluation."""
+    warnings = []
+    fields = [(key, getattr(quote, key)) for key in CHARGE_FIELDS]
+    for index, item in enumerate(quote.line_items, 1):
+        fields.extend((f"line_items[{index}].{key}", field) for key, field in item)
+    if not quote.line_items:
+        warnings.append(("missing", "line_items"))
+    for path, field in fields:
+        if not (field.value or "").strip():
+            warnings.append(("missing", path))
+        elif path.rsplit(".", 1)[-1] in NUMERIC_FIELDS and number(field.value) is None:
+            warnings.append(("invalid", path))
+    quoted = quote.quoted_total.value
+    if quoted and quoted.strip():
+        parsed = number(quoted)
+        if parsed is None:
+            warnings.append(("invalid", "quoted_total"))
+        elif total is not None and parsed != total:
+            warnings.append(("mismatch", "quoted_total"))
+    return warnings
+
+
+def ranking(quotes: list[Quotation], confirmed: bool) -> list[list[int]] | None:
+    """Return groups of tied supplier indices, from lowest total to highest."""
+    if not comparison_eligible(quotes, confirmed):
+        return None
+    totals = [calculated_total(quote) for quote in quotes]
+    return [[index for index, total in enumerate(totals) if total == price]
+            for price in sorted(set(totals))]
+
+
+def summary_rows(named_quotes: list[tuple[str, Quotation]]) -> list[dict]:
+    def amount(value):
+        return format(value, "f") if value is not None else None
+
+    rows = []
+    for name, quote in named_quotes:
+        rows.append({
+            **{key: show(field) for key, field in quote if key != "line_items"},
+            "source_document": name,
+            "calculated_total": amount(calculated_total(quote)),
+            "line_items": [
+                {**{key: show(field) for key, field in item},
+                 "calculated_subtotal": amount(line_subtotal(item))}
+                for item in quote.line_items
+            ],
+        })
+    return rows
 
 
 def term_leaders(quotes: list[Quotation], field: str, highest: bool) -> list[str]:

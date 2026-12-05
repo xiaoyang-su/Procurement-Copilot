@@ -24,6 +24,8 @@ GEMINI_MODEL=gemini-2.5-flash
 
 In the app, click **Load Sample Quotations** or upload exactly three PDFs, confirm that the products and quantities are comparable, then click **Analyze Quotations**. Open **Source evidence** to inspect the page text. The original PDFs remain in `data/samples/` for the demo. To regenerate them, run `.\.venv\Scripts\python.exe generate_samples.py`.
 
+Use **Edit extracted values** to select a quotation, correct fields, or add and remove lines. Leave missing values blank and enter `0` for explicitly stated zero charges. Enter a source page for a corrected value after checking the PDF. **Save corrections** updates the comparison in the current session and preserves the **Original AI extraction** for review. Use **Generate summary from current values** after a correction. Selecting a different set of PDFs starts a new review.
+
 Run tests with:
 
 ```powershell
@@ -32,11 +34,13 @@ Run tests with:
 
 The app sends quotation text to Google Vertex AI and requires a real Express Mode API key; there is no mock mode in the product. Tests simulate API responses and do not validate live model accuracy.
 
+The [evaluation guide](evaluation/README.md) describes the ten labeled PDFs, the comparison scenarios, and the recorded live Gemini run.
+
 ## Limitations
 
 - Only text-based PDFs are supported; no scanned PDF OCR or arbitrary formats.
-- Extracted values, page references, and the AI summary can be wrong. Verify them against the original quotations. Page references are model-provided, not independently verified evidence.
+- Verify extracted values, AI page references, and the AI summary against the original quotations. A correction records a page reference when the user enters one.
 - Totals are calculated only when quantity, unit price, shipping, tax, and other charges are all explicitly available. Missing is not treated as zero. A mismatch with a quoted total disables ranking.
 - Price ranking requires the buyer's confirmation that the products are comparable, matching currencies and quantities, and complete, consistent calculations. No currency conversion is performed. Delivery and warranty highlights only compare simple matching units and do not assess contractual conditions.
-- The prototype handles one product line per quote and does not account for discounts, tiers, complex taxes, or multi-line quotations. Other terms may affect the decision.
+- The prototype handles single- and multi-line quotations. It does not model discounts, tiers, or complex taxes. Other terms may affect the decision.
 - This is not an automated purchase or supplier-contact tool. Do not rely on the summary without human review.

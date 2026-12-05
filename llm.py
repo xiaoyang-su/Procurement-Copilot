@@ -9,7 +9,8 @@ from google.genai import types
 from models import ExtractedField, Quotation
 
 
-def extract_quote(client: genai.Client, pages) -> Quotation:
+def request_quote(client: genai.Client, pages) -> Quotation:
+    """Return the structured model response, including unverified page claims."""
     document = "\n\n".join(f"[PAGE {p.page_number}]\n{p.text}" for p in pages)
     response = client.models.generate_content(
         model=os.getenv("GEMINI_MODEL", "gemini-2.5-flash"),
@@ -34,7 +35,11 @@ def extract_quote(client: genai.Client, pages) -> Quotation:
     )
     if not response.text:
         raise ValueError("The model could not extract this quotation.")
-    quote = Quotation.model_validate_json(response.text)
+    return Quotation.model_validate_json(response.text)
+
+
+def quote_with_valid_pages(quote: Quotation, pages) -> Quotation:
+    quote = quote.model_copy(deep=True)
     valid_pages = {p.page_number for p in pages}
     for record in (quote, *quote.line_items):
         for _, field in record:
@@ -43,6 +48,10 @@ def extract_quote(client: genai.Client, pages) -> Quotation:
             ):
                 field.page = None
     return quote
+
+
+def extract_quote(client: genai.Client, pages) -> Quotation:
+    return quote_with_valid_pages(request_quote(client, pages), pages)
 
 
 def summarize(client: genai.Client, rows: list[dict], eligible: bool) -> str:

@@ -1,0 +1,25 @@
+{
+  "invalid_fields": {
+    "supplier": {"value": "Wren Audio Supply", "page": 1},
+    "currency": {"value": "USD", "page": 1},
+    "shipping": {"value": "-15.00", "page": 1},
+    "tax": {"value": "0.00", "page": 1},
+    "other_charges": {"value": "0.00", "page": 1},
+    "quoted_total": {"value": "225.00", "page": 1},
+    "delivery": {"value": "3 business days", "page": 1},
+    "warranty": {"value": "18 months", "page": 99},
+    "payment_terms": {"value": "Net 30", "page": 2},
+    "validity": {"value": "January 20, 2027", "page": 2},
+    "line_items": [
+      {
+        "description": {"value": "USB Headset H50", "page": 1},
+        "quantity": {"value": "five", "page": 1},
+        "unit_price": {"value": "42.00", "page": 1}
+      }
+    ]
+  },
+  "invalid_schema": {
+    "supplier": "Pine Office Systems",
+    "line_items": {"quantity": "10"}
+  }
+}
