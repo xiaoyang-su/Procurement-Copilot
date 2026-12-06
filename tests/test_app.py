@@ -34,7 +34,7 @@ def sample_quotes(make_quote):
     ]
 
 
-def analyze_samples(monkeypatch, quotes, *, all_summary_inputs=False, tool_response=None, documents=None):
+def start_app(monkeypatch, quotes, tool_response=None):
     monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
     extraction_inputs = []
     summary_inputs = []
@@ -52,21 +52,29 @@ def analyze_samples(monkeypatch, quotes, *, all_summary_inputs=False, tool_respo
     client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
     monkeypatch.setattr(genai, "Client", lambda **kwargs: client)
     app = AppTest.from_file(APP, default_timeout=15).run()
+    return app, extraction_inputs, summary_inputs
+
+
+def analyze_samples(monkeypatch, quotes, *, all_summary_inputs=False, tool_response=None, documents=None):
+    app, extraction_inputs, summary_inputs = start_app(monkeypatch, quotes, tool_response)
     if documents is None:
         app.button[0].click().run()
     else:
-        app.session_state["documents"] = documents
-    app.checkbox[0].check().run()
+        app.session_state["sample_documents"] = documents
+        app.run()
     app.button[1].click().run()
     assert not app.exception
     assert not app.error
-    assert len(extraction_inputs) == 3
+    assert len(extraction_inputs) == len(quotes)
     assert len(summary_inputs) == 1
     return app, extraction_inputs, summary_inputs if all_summary_inputs else summary_inputs[0]
 
 
 def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
     app, extraction_inputs, summary = analyze_samples(monkeypatch, sample_quotes)
+    assert [row.value for row in app.text if row.value.startswith("📄")] == [
+        "📄 bluepeak.pdf", "📄 cedar.pdf", "📄 northstar.pdf",
+    ]
     for document, quote in zip(extraction_inputs, sample_quotes):
         assert f"[PAGE 1]\nSUPPLIER QUOTATION\nSupplier: {quote.supplier.value}" in document
         assert document.count("Product:") == 2
@@ -104,16 +112,62 @@ def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
     }
 
 
-@pytest.mark.parametrize(("quoted_total", "warning"), [
-    ("3981", "calculated total differs"),
-    ("unknown", "quoted total could not be parsed"),
+@pytest.mark.skipif(not hasattr(AppTest, "file_uploader"), reason="AppTest upload controls are unavailable")
+def test_upload_counts_and_switching_between_samples_and_uploads(monkeypatch, sample_quotes):
+    app, extraction_inputs, summary_inputs = start_app(monkeypatch, [sample_quotes[0], sample_quotes[2]])
+    samples_dir = APP.parent / "data" / "samples"
+    uploads = [(name, (samples_dir / name).read_bytes(), "application/pdf")
+               for name in ("bluepeak.pdf", "northstar.pdf")]
+    assert named(app.button, "Analyze Quotations").proto.disabled
+    named(app.button, "Load Sample Quotations").click().run()
+    assert "Selected PDFs: 3" in [caption.value for caption in app.caption]
+    extra_uploads = [(name, uploads[0][1], "application/pdf") for name in ("extra-1.pdf", "extra-2.pdf")]
+    for selected in (uploads[:1], uploads + extra_uploads):
+        app.file_uploader[0].set_value(selected).run()
+        assert named(app.button, "Analyze Quotations").proto.disabled
+        assert "sample_documents" not in app.session_state
+        assert f"Selected PDFs: {len(selected)}" in [caption.value for caption in app.caption]
+        assert not extraction_inputs
+
+    app.file_uploader[0].set_value(uploads).run()
+    named(app.button, "Analyze Quotations").click().run()
+    assert not app.exception
+    assert not app.error
+    assert [metric.value for metric in app.metric] == ["USD 3,980.00", "USD 4,000.00"]
+    assert [caption.value for caption in app.caption if caption.value.startswith("Price rank:")] == [
+        "Price rank: 1 of 2", "Price rank: 2 of 2",
+    ]
+    assert len(extraction_inputs) == 2
+    assert summary_inputs[0]["price_comparison_allowed"] is True
+    assert list(app.dataframe[0].value.columns) == ["1. BluePeak Business Tech", "2. Northstar Office Supply"]
+
+    app.file_uploader[0].clear().run()
+    assert "result" not in app.session_state
+    assert "sample_documents" not in app.session_state
+    assert "Selected PDFs: 0" in [caption.value for caption in app.caption]
+    assert named(app.button, "Analyze Quotations").proto.disabled
+
+    app.file_uploader[0].set_value(uploads).run()
+    named(app.button, "Analyze Quotations").click().run()
+    assert app.metric
+    named(app.button, "Load Sample Quotations").click().run()
+    assert not app.file_uploader[0].value
+    assert "result" not in app.session_state
+    assert "Selected PDFs: 3" in [caption.value for caption in app.caption]
+
+
+@pytest.mark.parametrize(("quoted_total", "detail"), [
+    ("3981", "Calculated total differs from the supplier's quoted total."),
+    ("unknown", "Could not be parsed."),
 ])
-def test_invalid_quoted_total_disables_price_marker(monkeypatch, sample_quotes, quoted_total, warning):
+def test_invalid_quoted_total_disables_price_marker(monkeypatch, sample_quotes, quoted_total, detail):
     sample_quotes[0].quoted_total.value = quoted_total
     app, _, summary = analyze_samples(monkeypatch, sample_quotes)
     assert app.metric[0].value == "USD 3,980.00"
     assert all(not metric.delta for metric in app.metric)
-    assert any(warning in message.value for message in app.warning)
+    assert app.dataframe[0].value["Details"].tolist() == [
+        f"BluePeak Business Tech (bluepeak.pdf) · Quoted total · {detail}",
+    ]
     assert summary["price_comparison_allowed"] is False
 
 
@@ -122,8 +176,8 @@ def test_missing_price_is_visible_and_disables_ranking(monkeypatch, sample_quote
     app, _, summary = analyze_samples(monkeypatch, sample_quotes)
     assert app.metric[0].value == "Cannot calculate"
     assert all(not metric.delta for metric in app.metric)
-    assert app.dataframe[1].value.iloc[1]["Unit price"] == "Not specified"
-    assert app.dataframe[1].value.iloc[1]["Calculated subtotal"] == "Cannot calculate"
+    assert app.dataframe[2].value.iloc[1]["Unit price"] == "Not specified"
+    assert app.dataframe[2].value.iloc[1]["Calculated subtotal"] == "Cannot calculate"
     assert summary["price_comparison_allowed"] is False
     assert summary["quotes"][0]["calculated_total"] is None
     assert summary["quotes"][0]["line_items"][1]["calculated_subtotal"] is None
@@ -145,7 +199,9 @@ def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes
     app, inputs, summary_calls = analyze_samples(monkeypatch, sample_quotes, all_summary_inputs=True)
     assert app.metric[0].value == "Cannot calculate"
     assert "Shipping cost: 40.00" in inputs[0]
-    assert any("Shipping · Not specified" in warning.value for warning in app.warning)
+    assert app.dataframe[0].value["Details"].tolist() == [
+        "BluePeak Business Tech (bluepeak.pdf) · Shipping · Not specified.",
+    ]
     assert not summary_calls[0]["price_comparison_allowed"]
     assert all(not metric.delta for metric in app.metric)
 
@@ -159,7 +215,7 @@ def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes
     assert "page number that exists" in app.error[0].value
     assert named(app.text_input, "Shipping").value == "-40"
     assert named(app.text_input, "Shipping source page").value == "2"
-    assert "36 months" in app.dataframe[0].value.loc["Warranty", "1. BluePeak Business Tech"]
+    assert "36 months" in app.dataframe[1].value.loc["Warranty", "1. BluePeak Business Tech"]
     assert app.metric[0].value == "Cannot calculate"
     assert not app.session_state["result"]["corrections"]
 
@@ -170,15 +226,13 @@ def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes
     named(app.button, "Save corrections").click().run()
     assert app.metric[0].value == "USD 3,981.00"
     assert not app.metric[0].delta
-    assert any("calculated total differs" in warning.value for warning in app.warning)
+    assert app.dataframe[0].value["Reason"].tolist() == ["Quoted total mismatch"]
     named(app.text_input, "Shipping").set_value("40.00")
     named(app.text_input, "Shipping source page").set_value("1")
     named(app.button, "Save corrections").click().run()
     assert not app.exception
     assert not app.error
-    assert not any("Shipping · Not specified" in warning.value or "Price ranking is disabled" in warning.value
-                   or "calculated total differs" in warning.value
-                   for warning in app.warning)
+    assert not any("Price ranking is unavailable" in warning.value for warning in app.warning)
     assert app.metric[0].value == "USD 3,980.00"
     assert app.metric[0].delta == "Lowest calculated total"
     assert app.dataframe[0].value.loc["Shipping", "1. BluePeak Business Tech"] == "40.00 · p. 1 · Corrected"
@@ -192,16 +246,10 @@ def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes
     assert summary_calls[-1]["quotes"][0]["shipping"] == "40.00"
     assert summary_calls[-1]["quotes"][0]["calculated_total"] == "3980.00"
     assert not any("summary is out of date" in warning.value for warning in app.warning)
-    named(app.checkbox, "I confirmed these quotes are for comparable products and quantities.").uncheck().run()
-    assert not app.metric[0].delta
-    assert app.metric[0].value == "USD 3,980.00"
-    assert any("summary is out of date" in warning.value for warning in app.warning)
-    named(app.checkbox, "I confirmed these quotes are for comparable products and quantities.").check().run()
     assert app.metric[0].delta == "Lowest calculated total"
     named(app.button, "Load Sample Quotations").click().run()
     assert "result" not in app.session_state
     assert not app.metric
-    assert not app.session_state["buyer_confirmed"]
 
 
 def test_replaces_line_item_and_drops_unconfirmed_source_page(monkeypatch, sample_quotes):
@@ -236,8 +284,24 @@ def test_replaces_line_item_and_drops_unconfirmed_source_page(monkeypatch, sampl
     assert original.delivery.page == 1
     named(app.text_input, "Tax").set_value("  ")
     named(app.button, "Save corrections").click().run()
-    assert app.dataframe[0].value.loc["Tax", "1. BluePeak Business Tech"] == "Not specified · Corrected"
+    assert app.dataframe[1].value.loc["Tax", "1. BluePeak Business Tech"] == "Not specified · Corrected"
     assert app.metric[0].value == "Cannot calculate"
+
+
+def test_switching_question_modes_updates_the_example_before_submission(monkeypatch, sample_quotes):
+    app, _, _ = analyze_samples(monkeypatch, sample_quotes)
+    label = "What would you like to know about the quotations?"
+    mode = named(app.radio, "Question mode")
+
+    assert named(app.text_input, label).proto.placeholder == "Which page lists BluePeak's shipping charge?"
+    mode.set_value("Explain prices").run()
+    assert named(app.text_input, label).proto.placeholder == "Why does Northstar cost more than BluePeak?"
+    named(app.radio, "Question mode").set_value("Find evidence").run()
+    assert named(app.text_input, label).proto.placeholder == "Which page lists BluePeak's shipping charge?"
+
+    assert not app.exception
+    assert "evidence_answer" not in app.session_state["result"]
+    assert "comparison_answer" not in app.session_state["result"]
 
 
 def test_evidence_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
@@ -246,23 +310,26 @@ def test_evidence_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
         "Which page lists Northstar's shipping charge?": (2, "shipping", None),
         "Where is Cedar's unit price for the monitor stand listed?": (1, "unit_price", 1),
     }
-    tool_results = []
     saved_quote_id = None
-
-    def reply(part):
-        return types.GenerateContentResponse(candidates=[
-            types.Candidate(content=types.Content(role="model", parts=[part])),
-        ])
+    calls = []
+    grouped_question = "Show the sources for BluePeak's shipping and tax."
 
     def evidence_response(contents, config):
         nonlocal saved_quote_id
+        assert len(contents) == 1
         request = json.loads(contents[0].parts[0].text)
         question = request["question"]
-        if len(contents) == 1:
-            if question == "Which page lists the shipping charge?":
-                return reply(types.Part(text="Which supplier are you asking about?"))
+        calls.append(question)
+        if question == "Which page lists the shipping charge?":
+            parts = [types.Part(text="Which supplier are you asking about?")]
+        else:
             if question == "Look up the previous quotation.":
-                args = {"quote_id": saved_quote_id, "field": "shipping"}
+                arguments = [{"quote_id": saved_quote_id, "field": "shipping"}]
+            elif question == grouped_question:
+                quote_id = request["current_quotations"][0]["quote_id"]
+                shipping = {"quote_id": quote_id, "field": "shipping"}
+                arguments = [shipping, shipping, {"quote_id": quote_id, "field": "tax"},
+                             {"quote_id": "invalid", "field": "shipping"}]
             else:
                 quote_index, field, line_index = selections[question]
                 quote = request["current_quotations"][quote_index]
@@ -271,24 +338,29 @@ def test_evidence_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
                     args["line_id"] = quote["lines"][line_index]["line_id"]
                 if saved_quote_id is None:
                     saved_quote_id = args["quote_id"]
-            return reply(types.Part.from_function_call(name="get_quote_evidence", args=args))
-
-        assert len(contents) == 3
-        assert contents[1].role == "model"
-        assert contents[1].parts[0].function_call.name == "get_quote_evidence"
-        response = contents[2].parts[0].function_response
-        assert response.name == "get_quote_evidence"
-        tool_results.append(response.response)
-        return reply(types.Part(text="I checked the current quotation."))
+                arguments = [args]
+            parts = [types.Part.from_function_call(name="get_quote_evidence", args=args) for args in arguments]
+            parts.append(types.Part(text="I checked the current quotation."))
+        return types.GenerateContentResponse(candidates=[
+            types.Candidate(content=types.Content(role="model", parts=parts)),
+        ])
 
     app, _, _ = analyze_samples(monkeypatch, sample_quotes, tool_response=evidence_response)
     assert any(title.value == "Ask about the quotations" for title in app.subheader)
 
     def ask(question):
+        count = len(calls)
         named(app.text_input, "What would you like to know about the quotations?").set_value(question)
-        named(app.button, "Find evidence").click().run()
+        named(app.button, "Ask").click().run()
         assert not app.exception
         assert not app.error
+        assert len(calls) == count + bool(question.strip())
+        answer = app.session_state["result"].get("evidence_answer")
+        return answer.results if answer else []
+
+    assert named(app.radio, "Question mode").value == "Find evidence"
+    ask("   ")
+    assert any("Enter a question" in message.value for message in app.info)
 
     expected = [
         ("bluepeak.pdf", "USD 40.00", "Shipping cost: 40.00"),
@@ -296,87 +368,85 @@ def test_evidence_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
         ("cedar.pdf", "USD 24.00", f"Product: {STAND}\nQuantity: 20\nUnit price: 24.00"),
     ]
     for question, (filename, amount, excerpt) in zip(selections, expected):
-        ask(question)
-        assert tool_results[-1]["status"] == "verified"
-        assert tool_results[-1]["excerpt"] == excerpt
+        result, = ask(question)
+        assert result["status"] == "verified"
+        assert result["excerpt"] == excerpt
         displayed = [element.value for element in app.text]
-        assert "I checked the current quotation." in displayed
+        assert "I checked the current quotation." not in displayed
         assert f"{filename} · Page 1" in displayed
-        assert excerpt in displayed
-        assert any(amount in text and "AI extraction" in text for text in displayed)
+        details = named(app.expander, "View PDF excerpt")
+        assert not details.proto.expanded
+        assert [text.value for text in details.text] == [excerpt]
+        assert any(amount in text for text in displayed)
+
+    results = ask(grouped_question)
+    assert [result["status"] for result in results] == ["verified", "verified", "invalid_arguments"]
+    displayed = [element.value for element in app.text]
+    assert displayed.count("bluepeak.pdf · Page 1") == 1
+    assert "BluePeak Business Tech\nShipping · USD 40.00\nTax · USD 0.00" in displayed
+    assert any("Some evidence selections" in warning.value for warning in app.warning)
 
     named(app.toggle, "Edit extracted values").set_value(True).run()
     named(app.text_input, "Shipping").set_value("41.00")
     named(app.button, "Save corrections").click().run()
     assert "evidence_answer" not in app.session_state["result"]
-    ask("How much does BluePeak charge for shipping?")
-    result = tool_results[-1]
+    result, = ask("How much does BluePeak charge for shipping?")
     assert (result["value"], result["origin"], result["page"], result["excerpt"]) == (
         "41.00", "corrected", None, None,
     )
-    assert any("USD 41.00 · Human correction" in line.value for line in app.text)
-    assert any("No PDF excerpt supports the current value" in warning.value for warning in app.warning)
+    assert any("41.00 (human correction) · No matching PDF excerpt" in line.value for line in app.text)
     assert not any(line.value == "Shipping cost: 40.00" for line in app.text)
 
     named(app.text_input, "Shipping source page").set_value("1")
     named(app.button, "Save corrections").click().run()
-    ask("How much does BluePeak charge for shipping?")
-    assert tool_results[-1]["status"] == "evidence_not_found"
-    assert any(line.value == "bluepeak.pdf · Page 1 (needs review)" for line in app.text)
-    ask("Which page lists the shipping charge?")
-    assert len(tool_results) == 5
-    assert any("The evidence tool was not called" in message.value for message in app.info)
+    result, = ask("How much does BluePeak charge for shipping?")
+    assert result["status"] == "evidence_not_found"
+    assert any("bluepeak.pdf, page 1 needs review" in line.value for line in app.text)
+    assert not ask("Which page lists the shipping charge?")
+    assert any("Name the supplier or filename" in message.value for message in app.info)
 
     named(app.button, "Load Sample Quotations").click().run()
     assert "result" not in app.session_state
-    assert not any(button.label == "Find evidence" for button in app.button)
+    assert not any(button.label == "Ask" for button in app.button)
     other_pdfs = sorted((APP.parent / "evaluation" / "pdfs").glob("*.pdf"))[:3]
-    app.session_state["documents"] = [(path.name, path.read_bytes()) for path in other_pdfs]
+    app.session_state["sample_documents"] = [(path.name, path.read_bytes()) for path in other_pdfs]
     named(app.button, "Analyze Quotations").click().run()
     assert [name for name, _, _ in app.session_state["result"]["originals"]] == [path.name for path in other_pdfs]
-    ask("Look up the previous quotation.")
-    assert tool_results[-1] == {"status": "invalid_arguments"}
-    assert any("The evidence tool call failed" in warning.value for warning in app.warning)
+    assert ask("Look up the previous quotation.") == [{"status": "invalid_arguments"}]
+    assert any("Some evidence selections" in warning.value for warning in app.warning)
 
 
 @pytest.fixture
 def comparison_session(monkeypatch, sample_quotes):
     tool_results = []
     previous_ids = []
+    calls = []
 
     def respond(contents, config):
+        assert len(contents) == 1
         declaration, = config.tools[0].function_declarations
         assert declaration.name == "get_comparison_result"
         request = json.loads(contents[0].parts[0].text)
         question = request["question"]
         ids = [entry["quote_id"] for entry in request["current_quotations"]]
+        calls.append(question)
 
-        if len(contents) == 1:
-            assert declaration.parameters.properties["quote_id"].enum == ids
-            args = {}
-            if question == "Why does Northstar cost more than BluePeak?":
-                args = {"quote_id": ids[2], "compare_to_quote_id": ids[0]}
-            elif question == "Explain BluePeak's total.":
-                args = {"quote_id": ids[0]}
-            elif question == "Use the previous quote ID.":
-                args = {"quote_id": previous_ids[-1]}
-            elif question == "Gemini is unavailable.":
-                raise ValueError("simulated service failure")
-            previous_ids.append(ids[0])
-            part = (types.Part(text="Which supplier?") if question == "Why does it cost more?"
-                    else types.Part.from_function_call(name=declaration.name, args=args))
-        else:
-            assert contents[1].parts[0].function_call.name == declaration.name
-            assert config.tool_config.function_calling_config.mode == "NONE"
-            response = contents[2].parts[0].function_response
-            assert response.name == declaration.name
-            tool_results.append(response.response)
-            if question == "Gemini fails after receiving the facts.":
-                raise ValueError("simulated service failure")
-            part = types.Part(text=(
-                "Northstar saves USD 140 on monitors and USD 100 on stands, then adds USD 260 in shipping."
-                if question == "Why does Northstar cost more than BluePeak?" else "Gemini says BluePeak is lowest."
-            ))
+        assert declaration.parameters.properties["quote_ids"].items.enum == ids
+        requests = {
+            "Why does North cost more that blue": {"intent": "difference_drivers", "quote_ids": [ids[2], ids[0]]},
+            "Is tax different?": {"intent": "charge", "charge": "tax", "quote_ids": [ids[2], ids[0]]},
+            "Explain BluePeak's total.": {"intent": "breakdown", "quote_ids": [ids[0]]},
+            "What is BluePeak's total?": {"intent": "totals", "quote_ids": [ids[0]]},
+            "What is the price ranking?": {"intent": "ranking"},
+            "Why is ranking unavailable?": {"intent": "blockers"},
+        }
+        if question == "Use the previous quote ID.":
+            requests[question] = {"intent": "totals", "quote_ids": [previous_ids[-1]]}
+        if question == "Gemini is unavailable.":
+            raise ValueError("simulated service failure")
+        previous_ids.append(ids[0])
+        part = (types.Part(text="Which supplier?") if question == "Why does it cost more?"
+                else types.Part.from_function_call(name=declaration.name, args=requests[question]))
         return types.GenerateContentResponse(candidates=[
             types.Candidate(content=types.Content(role="model", parts=[part])),
         ])
@@ -387,10 +457,16 @@ def comparison_session(monkeypatch, sample_quotes):
         )
 
         def ask(question):
+            count = len(calls)
+            named(app.radio, "Question mode").set_value("Explain prices")
             named(app.text_input, "What would you like to know about the quotations?").set_value(question)
-            named(app.button, "Explain prices").click().run()
+            named(app.button, "Ask").click().run()
             assert not app.exception
             assert not app.error
+            assert len(calls) == count + 1
+            answer = app.session_state["result"].get("comparison_answer")
+            if answer:
+                tool_results.extend(answer.results)
 
         return app, inputs, ask, tool_results
 
@@ -401,7 +477,8 @@ def test_explains_sample_price_difference_and_ranking(comparison_session):
     app, inputs, ask, results = comparison_session()
     assert [metric.value for metric in app.metric] == ["USD 3,980.00", "USD 4,060.00", "USD 4,000.00"]
     assert all(f"Total price: {total}.00" in content for content, total in zip(inputs, [3980, 4060, 4000]))
-    ask("Why does Northstar cost more than BluePeak?")
+    overview_tables = len(app.dataframe)
+    ask("Why does North cost more that blue")
     facts = results[-1]
     assert facts["ranking_available"]
     assert facts["blockers"] == []
@@ -418,58 +495,57 @@ def test_explains_sample_price_difference_and_ranking(comparison_session):
     ]
     assert facts["difference"]["charges"] == {"shipping": "260.00", "tax": "0.00", "other_charges": "0.00"}
     assert facts["difference"]["total_difference"] == "20.00"
-    assert app.dataframe[4].value.iloc[1].to_dict() == {
-        "Line": 2, "Product": f"{MONITOR} · p. 1", "Quantity": "20 · p. 1",
-        "Unit price": "USD 165.00 · p. 1", "Calculated subtotal": "USD 3,300.00",
+    assert len(app.dataframe) == overview_tables
+    details = named(app.expander, "View cost details")
+    assert not details.proto.expanded
+    assert app.table[-1].value.loc[MONITOR].to_dict() == {
+        "Selected quote": "USD 3,300.00", "Reference quote": "USD 3,440.00", "Difference": "−USD 140.00",
     }
     displayed = {element.value for element in app.text}
     assert {
-        "Price ranking is available.",
-        "Northstar saves USD 140 on monitors and USD 100 on stands, then adds USD 260 in shipping.",
-        f"{MONITOR} · USD 140.00 lower", f"{STAND} · USD 100.00 lower",
-        "Shipping · USD 260.00 higher", "Calculated total · USD 20.00 higher",
-        "Supplier quoted total · USD 4,000.00 · p. 1",
+        "Northstar Office Supply costs USD 20.00 more than BluePeak Business Tech (USD 4,000.00 vs. USD 3,980.00).",
+        "Line-item costs are USD 240.00 lower and shipping is USD 260.00 higher.",
     } <= displayed
+    assert not any(line.startswith("Rank ") or "Same amount" in line for line in displayed)
+
+    ask("What is BluePeak's total?")
+    assert "BluePeak Business Tech · Calculated total · USD 3,980.00" in [element.value for element in app.text]
+    assert not app.table
+    ask("Is tax different?")
+    assert "Northstar Office Supply and BluePeak Business Tech both list USD 0.00 for tax." in [
+        element.value for element in app.text
+    ]
+    assert not app.table
 
     ask("Use the previous quote ID.")
     assert results[-1] == {"status": "invalid_arguments"}
-    assert any("could not use the requested quotation selection" in warning.value for warning in app.warning)
+    assert any("Some price selections" in warning.value for warning in app.warning)
     ask("Why does it cost more?")
-    assert any("did not run the comparison lookup" in message.value for message in app.info)
+    assert any("Name the quotations" in message.value for message in app.info)
     ask("Gemini is unavailable.")
     assert any("comparison lookup failed" in warning.value for warning in app.warning)
     assert len(app.metric) == 3
 
-    ask("Gemini fails after receiving the facts.")
-    assert any("comparison facts are shown below" in warning.value for warning in app.warning)
-    assert "Price ranking is available." in [element.value for element in app.text]
 
-
-def test_explanation_uses_current_confirmation_and_saved_corrections(comparison_session, sample_quotes):
+def test_explanation_uses_current_ranking_and_saved_corrections(comparison_session, sample_quotes):
     sample_quotes[0].shipping.value = None
     app, _, ask, results = comparison_session()
-    app.checkbox[0].uncheck().run()
     ask("Explain BluePeak's total.")
     facts = results[-1]
     assert not facts["ranking_available"]
     assert facts["ranked_groups"] is None
-    assert {blocker["reason"] for blocker in facts["blockers"]} == {"unconfirmed", "missing"}
+    assert [blocker["reason"] for blocker in facts["blockers"]] == ["missing"]
     quote = facts["breakdowns"][0]
     assert quote["charges"]["shipping"] == {"amount": None, "value": None, "page": None}
     assert quote["charges"]["tax"]["amount"] == "0.00"
     displayed = {element.value for element in app.text}
-    assert {"Shipping · Not specified", "Tax · USD 0.00 · p. 1", "Price ranking is unavailable."} <= displayed
-    assert app.dataframe[4].value.to_dict("records") == [
-        {"Reason": "Buyer confirmation required", "Details": "Confirm that these quotations cover comparable products and quantities."},
+    assert {"Shipping · Not specified", "Tax · USD 0.00 · p. 1",
+            "BluePeak Business Tech · Calculated total · Cannot calculate"} <= displayed
+    assert "Price ranking is unavailable." not in displayed
+    assert app.dataframe[0].value.to_dict("records") == [
         {"Reason": "Missing field", "Details": "BluePeak Business Tech (bluepeak.pdf) · Shipping · Not specified."},
     ]
-    assert "Gemini says BluePeak is lowest." not in displayed
     assert all(not metric.delta for metric in app.metric)
-
-    app.checkbox[0].check().run()
-    assert "comparison_answer" not in app.session_state["result"]
-    ask("Why can’t these quotes be ranked?")
-    assert [blocker["reason"] for blocker in results[-1]["blockers"]] == ["missing"]
 
     named(app.toggle, "Edit extracted values").set_value(True).run()
     named(app.text_input, "Shipping").set_value("41.00")
@@ -479,7 +555,7 @@ def test_explanation_uses_current_confirmation_and_saved_corrections(comparison_
     assert results[-1]["breakdowns"][0]["calculated_total"] == "3981.00"
     assert results[-1]["breakdowns"][0]["quoted_total_status"] == "mismatch"
     assert results[-1]["blockers"][0]["field"] == "quoted_total"
-    assert "Calculated total differs from the supplier's quoted total." in [element.value for element in app.text]
+    assert any("Does not match the calculated total" in element.value for element in app.text)
 
     named(app.text_input, "Shipping").set_value("40.00")
     named(app.button, "Save corrections").click().run()
@@ -499,7 +575,6 @@ def test_explanation_displays_tied_price_ranks(comparison_session, sample_quotes
     assert [metric.delta for metric in app.metric] == ["Lowest calculated total", "", "Lowest calculated total"]
     assert any(text.value.startswith("Rank 1 (tie) · BluePeak") and "Northstar" in text.value for text in app.text)
     assert "Rank 3 · Cedar Workplace Systems (cedar.pdf)" in [text.value for text in app.text]
-    assert "Gemini says BluePeak is lowest." not in [text.value for text in app.text]
 
 
 @pytest.mark.parametrize("oak_monitor_quantity", ["10", "10.00"])
@@ -516,12 +591,13 @@ def test_groups_elm_oak_and_ash_blockers_with_expandable_fields(comparison_sessi
 
     assert not results[-1]["ranking_available"]
     assert all(not metric.delta for metric in app.metric)
-    assert app.dataframe[-1].value.to_dict("records") == [
+    assert app.dataframe[0].value.to_dict("records") == [
         {"Reason": "Currency mismatch", "Details": "Elm Trade Supplies — EUR · Oak Workplace Gear, Ash Office Products — USD"},
         {"Reason": "Product mismatch", "Details": "Elm Trade Supplies, Ash Office Products — Adjustable Stand S10 · Oak Workplace Gear — Fixed Stand S12"},
         {"Reason": "Quantity mismatch — Display M24", "Details": "Elm Trade Supplies, Oak Workplace Gear — 10 · Ash Office Products — 9"},
         {"Reason": "Quantity mismatch — Adjustable Stand S10", "Details": "Elm Trade Supplies — 10 · Ash Office Products — 11"},
     ]
+    assert any(text.value.startswith("Currency mismatch · Elm Trade Supplies — EUR") for text in app.text)
     affected = named(app.expander, "Affected fields")
     assert not affected.proto.expanded
     assert len(affected.text) == len(results[-1]["blockers"]) == 11
@@ -536,11 +612,12 @@ def test_lists_separate_missing_invalid_and_conflicting_amounts(comparison_sessi
     sample_quotes[2].quoted_total.value = "4500.00"
     app, _, ask, _ = comparison_session()
     ask("Why is ranking unavailable?")
-    assert app.dataframe[-1].value.to_dict("records") == [
+    assert app.dataframe[0].value.to_dict("records") == [
         {"Reason": "Missing field", "Details": "BluePeak Business Tech (bluepeak.pdf) · Shipping · Not specified."},
         {"Reason": "Invalid amount", "Details": "Cedar Workplace Systems (cedar.pdf) · Tax · Could not be parsed."},
         {"Reason": "Quoted total mismatch", "Details": (
             "Northstar Office Supply (northstar.pdf) · Quoted total · Calculated total differs from the supplier's quoted total."
         )},
     ]
+    assert any(text.value.startswith("Missing field · BluePeak Business Tech") for text in app.text)
     assert all(expander.label != "Affected fields" for expander in app.expander)

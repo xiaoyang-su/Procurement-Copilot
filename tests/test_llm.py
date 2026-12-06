@@ -73,8 +73,7 @@ def test_real_sdk_builds_vertex_structured_request(monkeypatch, make_quote):
     assert result.line_items[0].unit_price.value == "10.00"
 
 
-@pytest.mark.parametrize("final_succeeds", [True, False])
-def test_real_sdk_round_trips_evidence_call_with_mocked_transport(monkeypatch, make_quote, final_succeeds):
+def test_real_sdk_resolves_evidence_in_one_request(monkeypatch, make_quote):
     lookup = QuoteEvidence([("acme.pdf", [PageText(1, "Shipping: USD 40.00")],
                              ReviewedQuote(make_quote(shipping="40")))])
     quote = lookup.catalog[0]
@@ -83,23 +82,16 @@ def test_real_sdk_round_trips_evidence_call_with_mocked_transport(monkeypatch, m
 
     def send(self, request, **kwargs):
         requests.append(json.loads(request.content))
-        if len(requests) == 1:
-            part = {"functionCall": call, "thoughtSignature": "dGVzdA=="}
-        elif final_succeeds:
-            part = {"text": "Acme lists a shipping charge of 40."}
-        else:
-            raise httpx.ConnectError("simulated connection failure", request=request)
+        part = {"functionCall": call, "thoughtSignature": "dGVzdA=="}
         return httpx.Response(200, request=request, json={
-            "candidates": [{"content": {"role": "model", "parts": [part]}, "finishReason": "STOP"}],
+            "candidates": [{"content": {"role": "model", "parts": [part, part]}, "finishReason": "STOP"}],
         })
 
     monkeypatch.setattr(httpx.Client, "send", send)
     answer = ask_quote_evidence(
         genai.Client(vertexai=True, api_key="test-key"), lookup, "Where does Acme state shipping?",
     )
-    assert len(requests) == 2
-    first, second = requests
-    assert "Answer in English" in first["systemInstruction"]["parts"][0]["text"]
+    first, = requests
     declarations = first["tools"][0]["functionDeclarations"]
     assert [declaration["name"] for declaration in declarations] == ["get_quote_evidence"]
     properties = declarations[0]["parameters"]["properties"]
@@ -107,14 +99,9 @@ def test_real_sdk_round_trips_evidence_call_with_mocked_transport(monkeypatch, m
     assert properties["line_id"]["enum"] == [quote["lines"][0]["line_id"]]
     assert {"shipping", "unit_price"} <= set(properties["field"]["enum"])
     assert set(properties) == {"quote_id", "field", "line_id"}
-    assert second["toolConfig"]["functionCallingConfig"]["mode"] == "NONE"
-    assert second["contents"][1]["parts"][0] == {"functionCall": call, "thoughtSignature": "dGVzdA=="}
-    payload = second["contents"][2]["parts"][0]["functionResponse"]
-    assert payload["name"] == "get_quote_evidence"
-    assert payload["response"] == answer.results[0]
-    assert payload["response"]["excerpt"] == "Shipping: USD 40.00"
-    assert answer.status == ("answered" if final_succeeds else "failed")
-    assert answer.text == ("Acme lists a shipping charge of 40." if final_succeeds else None)
+    assert answer.status == "answered"
+    result, = answer.results
+    assert result["excerpt"] == "Shipping: USD 40.00"
 
 
 @pytest.mark.parametrize("select_quote", [False, True])
@@ -123,15 +110,13 @@ def test_real_sdk_round_trips_comparison_call_with_mocked_transport(monkeypatch,
         [("a.pdf", make_quote()), ("b.pdf", make_quote(shipping=None)), ("c.pdf", make_quote())],
     )
     ids = [entry["quote_id"] for entry in lookup.catalog]
-    call = {"name": "get_comparison_result"}
-    if select_quote:
-        call["args"] = {"quote_id": ids[1]}
+    args = {"intent": "breakdown", "quote_ids": [ids[1]]} if select_quote else {"intent": "blockers"}
+    call = {"name": "get_comparison_result", "args": args}
     requests = []
 
     def send(self, request, **kwargs):
         requests.append(json.loads(request.content))
-        part = ({"functionCall": call, "thoughtSignature": "dGVzdA=="} if len(requests) == 1
-                else {"text": "The second quote has no shipping amount."})
+        part = {"functionCall": call, "thoughtSignature": "dGVzdA=="}
         return httpx.Response(200, request=request, json={
             "candidates": [{"content": {"role": "model", "parts": [part]}, "finishReason": "STOP"}],
         })
@@ -140,16 +125,13 @@ def test_real_sdk_round_trips_comparison_call_with_mocked_transport(monkeypatch,
     answer = ask_comparison(
         genai.Client(vertexai=True, api_key="test-key"), lookup, "Why is ranking unavailable?",
     )
-    first, second = requests
+    first, = requests
     declaration, = first["tools"][0]["functionDeclarations"]
     assert declaration["name"] == "get_comparison_result"
-    assert not declaration["parameters"].get("required")
-    assert declaration["parameters"]["properties"]["quote_id"]["enum"] == ids
-    assert second["contents"][1]["parts"][0] == {"functionCall": call, "thoughtSignature": "dGVzdA=="}
-    response = second["contents"][2]["parts"][0]["functionResponse"]
-    assert response["name"] == "get_comparison_result"
-    assert response["response"] == answer.results[0]
-    facts = response["response"]
+    assert declaration["parameters"]["required"] == ["intent"]
+    assert declaration["parameters"]["properties"]["quote_ids"]["items"]["enum"] == ids
+    facts, = answer.results
+    assert facts["intent"] == args["intent"]
     assert facts["blockers"][0]["field"] == "shipping"
     assert facts["blockers"][0]["quote"]["file_name"] == "b.pdf"
     assert facts["ranking_available"] is False

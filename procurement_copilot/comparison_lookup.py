@@ -10,6 +10,13 @@ from .comparison import (
 from .models import ExtractedField, Quotation
 
 
+PRICE_INTENTS = ("ranking", "lowest", "totals", "breakdown", "difference",
+                 "difference_drivers", "charge", "blockers")
+TOTAL_KINDS = ("calculated", "quoted", "both")
+GROUP_INTENTS = ("ranking", "lowest", "blockers")
+DIFFERENCE_INTENTS = ("difference", "difference_drivers")
+
+
 def decimal_text(amount: Decimal | None) -> str | None:
     return format(amount, "f") if amount is not None else None
 
@@ -113,16 +120,58 @@ class ComparisonLookup:
         ):
             return invalid
 
-        order, blockers = ranking_with_blockers(self._quotes)
-        breakdowns = [
+        return self._comparison_result(selected)
+
+    def answer_price_question(self, args):
+        invalid = {"status": "invalid_arguments"}
+        if not isinstance(args, dict) or args.keys() - {"intent", "quote_ids", "charge", "total_kind"}:
+            return invalid
+        intent = args.get("intent")
+        selected = args.get("quote_ids", [])
+        if intent not in PRICE_INTENTS or not isinstance(selected, list):
+            return invalid
+        if any(not isinstance(quote_id, str) or quote_id not in self._indices for quote_id in selected):
+            return invalid
+        if len(selected) != len(set(selected)):
+            return invalid
+        if intent in GROUP_INTENTS and selected:
+            return invalid
+        if intent in DIFFERENCE_INTENTS and len(selected) != 2:
+            return invalid
+        if intent == "breakdown" and not selected:
+            return invalid
+        charge = args.get("charge")
+        if intent == "charge":
+            if charge not in CHARGE_FIELDS or len(selected) not in (1, 2):
+                return invalid
+        elif "charge" in args:
+            return invalid
+        total_kind = args.get("total_kind", "calculated")
+        if total_kind not in TOTAL_KINDS or ("total_kind" in args and intent != "totals"):
+            return invalid
+        if intent == "totals" and not selected:
+            selected = list(self._indices)
+
+        result = self._comparison_result(selected, include_difference=intent in (*DIFFERENCE_INTENTS, "charge"))
+        if intent == "lowest" and result["ranking_available"]:
+            result["breakdowns"] = self._breakdowns([entry["quote_id"] for entry in result["ranked_groups"][0]])
+        return result | {"intent": intent, "charge": charge, "total_kind": total_kind}
+
+    def _breakdowns(self, selected):
+        return [
             self.catalog[index] | cost_breakdown(self._quotes[index])
             for index in (self._indices[quote_id] for quote_id in selected)
         ]
+
+    def _comparison_result(self, selected, *, include_difference=True):
+        order, blockers = ranking_with_blockers(self._quotes)
+        breakdowns = self._breakdowns(selected)
         return {
             "status": "ok",
             "ranking_available": order is not None,
             "ranked_groups": [[self.catalog[index] for index in group] for group in order] if order else None,
             "blockers": [self._blocker_record(blocker) for blocker in blockers],
             "breakdowns": breakdowns,
-            "difference": cost_difference(*breakdowns) if order is not None and len(breakdowns) == 2 else None,
+            "difference": cost_difference(*breakdowns)
+            if include_difference and order is not None and len(breakdowns) == 2 else None,
         }

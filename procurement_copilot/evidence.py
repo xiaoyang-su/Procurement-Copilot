@@ -144,6 +144,7 @@ class QuoteEvidence:
                 shown_currency = currency
         return {
             "status": status,
+            "quote_id": quote_id,
             "field": field,
             "value": value,
             "origin": "corrected" if (index, field) in review.corrected else "ai_extraction",
