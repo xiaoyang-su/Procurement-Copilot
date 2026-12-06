@@ -8,14 +8,14 @@ from google import genai
 from google.genai import errors as genai_errors
 import httpx
 from pydantic import ValidationError
-from comparison import (
+from procurement_copilot.comparison import (
     calculated_total, comparison_scope_matches, line_subtotal, money,
     price_warnings, ranking, show, summary_rows, term_leaders,
 )
-from corrections import ReviewedQuote
-from llm import extract_quote, summarize
-from pdf_parser import PDFExtractionError, extract_pdf_text
-from quote_editor import LINE_LABELS, QUOTE_LABELS, edit_quote, show_with_page
+from procurement_copilot.corrections import ReviewedQuote
+from procurement_copilot.llm import extract_quote, summarize
+from procurement_copilot.pdf_parser import PDFExtractionError, extract_pdf_text
+from procurement_copilot.quote_editor import LINE_LABELS, QUOTE_LABELS, edit_quote, show_with_page
 
 
 MODEL_ERRORS = (genai_errors.APIError, httpx.RequestError, ValidationError, ValueError)

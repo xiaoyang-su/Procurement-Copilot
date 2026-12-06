@@ -6,7 +6,7 @@ import os
 from google import genai
 from google.genai import types
 
-from models import ExtractedField, Quotation
+from .models import ExtractedField, Quotation
 
 
 def request_quote(client: genai.Client, pages) -> Quotation:

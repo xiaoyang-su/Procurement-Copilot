@@ -6,10 +6,10 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from comparison import calculated_total, comparison_scope_matches, price_warnings, ranking
 from evaluation.run import DIRECTORY, evaluate, load_answers, reference_quote, retry_summaries, score_extraction, totals
-from llm import extract_quote, request_quote
-from pdf_parser import extract_pdf_text
+from procurement_copilot.comparison import calculated_total, comparison_scope_matches, price_warnings, ranking
+from procurement_copilot.llm import extract_quote, request_quote
+from procurement_copilot.pdf_parser import extract_pdf_text
 
 ANSWERS = load_answers()
 

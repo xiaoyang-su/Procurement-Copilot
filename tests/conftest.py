@@ -2,7 +2,7 @@ import dotenv
 import httpx
 import pytest
 
-from models import ExtractedField, LineItem, Quotation
+from procurement_copilot.models import ExtractedField, LineItem, Quotation
 
 
 @pytest.fixture(autouse=True)

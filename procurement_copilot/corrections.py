@@ -3,8 +3,8 @@
 import re
 from dataclasses import dataclass, field
 
-from comparison import NUMERIC_FIELDS, number
-from models import ExtractedField, LineItem, Quotation
+from .comparison import NUMERIC_FIELDS, number
+from .models import ExtractedField, LineItem, Quotation
 
 
 @dataclass

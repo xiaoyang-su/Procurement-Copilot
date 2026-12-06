@@ -2,9 +2,9 @@
 
 import streamlit as st
 
-from comparison import show
-from corrections import ReviewedQuote, validate_draft
-from models import LineItem, Quotation
+from .comparison import show
+from .corrections import ReviewedQuote, validate_draft
+from .models import LineItem, Quotation
 
 QUOTE_LABELS = {
     "supplier": "Supplier", "currency": "Currency", "shipping": "Shipping", "tax": "Tax",

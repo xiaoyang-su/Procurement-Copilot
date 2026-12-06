@@ -22,7 +22,7 @@ GEMINI_MODEL=gemini-2.5-flash
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-In the app, click **Load Sample Quotations** or upload exactly three PDFs, confirm that the products and quantities are comparable, then click **Analyze Quotations**. Open **Source evidence** to inspect the page text. The original PDFs remain in `data/samples/` for the demo. To regenerate them, run `.\.venv\Scripts\python.exe generate_samples.py`.
+In the app, click **Load Sample Quotations** or upload exactly three PDFs, confirm that the products and quantities are comparable, then click **Analyze Quotations**. Open **Source evidence** to inspect the page text. The original PDFs remain in `data/samples/` for the demo. To regenerate them, run `.\.venv\Scripts\python.exe scripts/generate_samples.py`.
 
 Use **Edit extracted values** to select a quotation, correct fields, or add and remove lines. Leave missing values blank and enter `0` for explicitly stated zero charges. Enter a source page for a corrected value after checking the PDF. **Save corrections** updates the comparison in the current session and preserves the **Original AI extraction** for review. Use **Generate summary from current values** after a correction. Selecting a different set of PDFs starts a new review.
 
@@ -35,6 +35,14 @@ Run tests with:
 The app sends quotation text to Google Vertex AI and requires a real Express Mode API key; there is no mock mode in the product. Tests simulate API responses and do not validate live model accuracy.
 
 The [evaluation guide](evaluation/README.md) describes the ten labeled PDFs, the comparison scenarios, and the recorded live Gemini run.
+
+## Project structure
+
+- `app.py` is the Streamlit entry point and manages the review session.
+- `procurement_copilot/` contains PDF parsing, quotation models, Gemini calls, deterministic comparison, and the correction editor.
+- `scripts/` generates the demo quotations in `data/samples/`.
+- `evaluation/` contains the labeled quotation corpus, evaluation runner, and recorded results.
+- `tests/` covers the app workflow and the underlying modules.
 
 ## Limitations
 

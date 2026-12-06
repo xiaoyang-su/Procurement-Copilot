@@ -14,7 +14,7 @@ SAMPLES = [
 
 
 def generate_samples():
-    directory = Path(__file__).resolve().parent / "data" / "samples"
+    directory = Path(__file__).resolve().parent.parent / "data" / "samples"
     directory.mkdir(parents=True, exist_ok=True)
     for filename, supplier, monitor_price, stand_price, shipping, total, delivery, warranty, payment in SAMPLES:
         items = [

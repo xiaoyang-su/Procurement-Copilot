@@ -111,22 +111,24 @@ Keep UI, extraction, normalization, and comparison logic separate.
 
 **Milestone:** Comparison results can be checked against source documents.
 
-**Line-item verification:** The three monitor-and-stand PDFs were parsed and analyzed in Streamlit with simulated Gemini responses. Calculated totals were USD 3,980 for BluePeak, USD 4,060 for Cedar, and USD 4,000 for Northstar. Tests checked the lowest-total marker, per-line page references, missing values, and ranking safeguards. Live Gemini verification for the updated samples is pending.
+**Line-item verification:** The three monitor-and-stand PDFs were parsed and analyzed in Streamlit with simulated Gemini responses. Calculated totals were USD 3,980 for BluePeak, USD 4,060 for Cedar, and USD 4,000 for Northstar. Tests checked the lowest-total marker, per-line page references, missing values, and ranking safeguards. Week 3 also verified the updated samples with live Gemini through Streamlit AppTest.
 
 **Week 2 verification:** The Streamlit tests covered restoring ranking after correcting omitted shipping, validating a complete draft, revising line items, and regenerating the summary. The separate [evaluation corpus](evaluation/README.md) contains ten manually labeled PDFs. The [live run](evaluation/results.json) checked 148 field values, 148 page-reference slots, and seven group rankings. Reviewers checked 28 summary statements. This run found zero extraction errors and zero unsupported summary statements.
 
 ### Week 3 — Evaluation and Demo Day
 
 - [ ] Improve UI readability and visual hierarchy.
-- [ ] Add an example scenario accessible in one click.
+- [x] Add an example scenario accessible in one click.
 - [ ] Measure extraction accuracy against manually labeled fields.
 - [ ] Compare assisted and manual review time on a small test.
 - [ ] Fix critical failure cases.
 - [ ] Write README and known limitations.
 - [ ] Prepare NABC and a two-minute demo.
-- [ ] Test a clean installation.
+- [x] Test a clean installation.
 
 **Milestone:** A repeatable business workflow with measurable results.
+
+**Verification:** A fresh Windows virtual environment installed `requirements.txt` from cached wheels, started the Streamlit app, and passed all 61 tests. The **Load Sample Quotations** button selected all three demo PDFs. A separate live Gemini run through Streamlit AppTest reproduced the totals and BluePeak's lowest-price ranking, cited page 1 for each shipping charge, and returned a summary consistent with the sample quotations. Interactive browser verification is pending.
 
 ## 6. Acceptance Criteria
 

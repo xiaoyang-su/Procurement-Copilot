@@ -3,7 +3,7 @@
 import re
 from decimal import Decimal, InvalidOperation
 
-from models import ExtractedField, LineItem, Quotation
+from .models import ExtractedField, LineItem, Quotation
 
 CHARGE_FIELDS = ("shipping", "tax", "other_charges")
 NUMERIC_FIELDS = (*CHARGE_FIELDS, "quoted_total", "quantity", "unit_price")

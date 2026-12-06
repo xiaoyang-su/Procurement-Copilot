@@ -2,7 +2,7 @@ from decimal import Decimal
 
 import pytest
 
-from comparison import calculated_total, comparison_eligible, line_subtotal, term_leaders
+from procurement_copilot.comparison import calculated_total, comparison_eligible, line_subtotal, term_leaders
 
 
 @pytest.fixture

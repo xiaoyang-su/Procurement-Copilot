@@ -4,9 +4,9 @@ from types import SimpleNamespace
 import pymupdf
 import pytest
 
-from comparison import calculated_total
-from llm import extract_quote
-from pdf_parser import PDFExtractionError, extract_pdf_text
+from procurement_copilot.comparison import calculated_total
+from procurement_copilot.llm import extract_quote
+from procurement_copilot.pdf_parser import PDFExtractionError, extract_pdf_text
 
 
 def make_pdf(*pages: str) -> bytes:

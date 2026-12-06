@@ -5,8 +5,8 @@ import pytest
 from google import genai
 from pydantic import ValidationError
 
-from llm import extract_quote, summarize
-from pdf_parser import PageText
+from procurement_copilot.llm import extract_quote, summarize
+from procurement_copilot.pdf_parser import PageText
 
 
 def test_llm_calls_use_structured_schema_and_ignore_invalid_pages(make_quote):

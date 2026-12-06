@@ -13,12 +13,12 @@ from google import genai
 from google.genai import errors, types
 from pydantic import ValidationError
 
-from comparison import (
+from procurement_copilot.comparison import (
     NUMERIC_FIELDS, calculated_total, comparison_scope_matches, number, price_warnings, ranking, summary_rows,
 )
-from llm import quote_with_valid_pages, request_quote, summarize
-from models import Quotation
-from pdf_parser import extract_pdf_text
+from procurement_copilot.llm import quote_with_valid_pages, request_quote, summarize
+from procurement_copilot.models import Quotation
+from procurement_copilot.pdf_parser import extract_pdf_text
 
 DIRECTORY = Path(__file__).resolve().parent
 RUN_ERRORS = (errors.APIError, httpx.RequestError, ValueError)
