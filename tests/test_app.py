@@ -70,9 +70,13 @@ def analyze_samples(monkeypatch, quotes, *, all_summary_inputs=False, tool_respo
     return app, extraction_inputs, summary_inputs if all_summary_inputs else summary_inputs[0]
 
 
+def price_ranks(app):
+    return [block.value.splitlines()[0].strip() for block in app.markdown if block.value.startswith("Price rank:")]
+
+
 def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
     app, extraction_inputs, summary = analyze_samples(monkeypatch, sample_quotes)
-    assert [row.value for row in app.text if row.value.startswith("📄")] == [
+    assert [line for row in app.text if row.value.startswith("📄") for line in row.value.splitlines()] == [
         "📄 bluepeak.pdf", "📄 cedar.pdf", "📄 northstar.pdf",
     ]
     for document, quote in zip(extraction_inputs, sample_quotes):
@@ -88,11 +92,9 @@ def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
         assert document.index(blocks[0]) < document.index(blocks[1])
 
     assert [metric.value for metric in app.metric] == ["USD 3,980.00", "USD 4,060.00", "USD 4,000.00"]
-    assert [metric.delta for metric in app.metric if metric.delta] == ["Lowest calculated total"]
     assert app.metric[0].label == "BluePeak Business Tech"
-    assert app.metric[0].delta == "Lowest calculated total"
-    assert [caption.value for caption in app.caption if caption.value.startswith("Price rank:")] == [
-        "Price rank: 1 of 3", "Price rank: 3 of 3", "Price rank: 2 of 3",
+    assert price_ranks(app) == [
+        "Price rank: 1 of 3 · **Lowest calculated total**", "Price rank: 3 of 3", "Price rank: 2 of 3",
     ]
     assert len(app.dataframe) == 4
     assert app.dataframe[0].value.loc["Shipping", "1. BluePeak Business Tech"] == "40.00 · p. 1"
@@ -103,7 +105,18 @@ def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
         "Calculated subtotal": "USD 3,440.00 · p. 1",
     }
     assert app.dataframe[3].value["Product"].tolist() == [f"{STAND} · p. 1", f"{MONITOR} · p. 1"]
-    assert len(app.expander) == 3
+    assert app.title[0].value == "Compare supplier quotations"
+    assert [section.value for section in app.subheader] == [
+        "Ask about the quotations", "AI procurement summary", "Quotation details", "Source PDFs",
+    ]
+    assert [section.label for section in app.expander] == [
+        "Quotation terms",
+        *(f"Line items · {quote.supplier.value} ({name})" for quote, name in zip(
+            sample_quotes, ("bluepeak.pdf", "cedar.pdf", "northstar.pdf"),
+        )),
+        "bluepeak.pdf", "cedar.pdf", "northstar.pdf",
+    ]
+    assert all(not section.proto.expanded for section in app.expander)
     assert any("Review the extracted prices" in message.value for message in app.info)
     assert summary["price_comparison_allowed"] is True
     assert [row["calculated_total"] for row in summary["quotes"]] == ["3980.00", "4060.00", "4000.00"]
@@ -134,8 +147,8 @@ def test_upload_counts_and_switching_between_samples_and_uploads(monkeypatch, sa
     assert not app.exception
     assert not app.error
     assert [metric.value for metric in app.metric] == ["USD 3,980.00", "USD 4,000.00"]
-    assert [caption.value for caption in app.caption if caption.value.startswith("Price rank:")] == [
-        "Price rank: 1 of 2", "Price rank: 2 of 2",
+    assert price_ranks(app) == [
+        "Price rank: 1 of 2 · **Lowest calculated total**", "Price rank: 2 of 2",
     ]
     assert len(extraction_inputs) == 2
     assert summary_inputs[0]["price_comparison_allowed"] is True
@@ -164,8 +177,8 @@ def test_invalid_quoted_total_disables_price_marker(monkeypatch, sample_quotes, 
     sample_quotes[0].quoted_total.value = quoted_total
     app, _, summary = analyze_samples(monkeypatch, sample_quotes)
     assert app.metric[0].value == "USD 3,980.00"
-    assert all(not metric.delta for metric in app.metric)
-    assert app.dataframe[0].value["Details"].tolist() == [
+    assert not price_ranks(app)
+    assert [row.value for row in named(app.expander, "Ranking details").text] == [
         f"BluePeak Business Tech (bluepeak.pdf) · Quoted total · {detail}",
     ]
     assert summary["price_comparison_allowed"] is False
@@ -175,9 +188,9 @@ def test_missing_price_is_visible_and_disables_ranking(monkeypatch, sample_quote
     sample_quotes[0].line_items[1].unit_price.value = None
     app, _, summary = analyze_samples(monkeypatch, sample_quotes)
     assert app.metric[0].value == "Cannot calculate"
-    assert all(not metric.delta for metric in app.metric)
-    assert app.dataframe[2].value.iloc[1]["Unit price"] == "Not specified"
-    assert app.dataframe[2].value.iloc[1]["Calculated subtotal"] == "Cannot calculate"
+    assert not price_ranks(app)
+    assert app.dataframe[1].value.iloc[1]["Unit price"] == "Not specified"
+    assert app.dataframe[1].value.iloc[1]["Calculated subtotal"] == "Cannot calculate"
     assert summary["price_comparison_allowed"] is False
     assert summary["quotes"][0]["calculated_total"] is None
     assert summary["quotes"][0]["line_items"][1]["calculated_subtotal"] is None
@@ -199,11 +212,12 @@ def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes
     app, inputs, summary_calls = analyze_samples(monkeypatch, sample_quotes, all_summary_inputs=True)
     assert app.metric[0].value == "Cannot calculate"
     assert "Shipping cost: 40.00" in inputs[0]
-    assert app.dataframe[0].value["Details"].tolist() == [
-        "BluePeak Business Tech (bluepeak.pdf) · Shipping · Not specified.",
+    assert "Missing field · BluePeak Business Tech (bluepeak.pdf) · Shipping · Not specified." in [
+        row.value for row in app.text
     ]
+    assert not named(app.expander, "Ranking details").proto.expanded
     assert not summary_calls[0]["price_comparison_allowed"]
-    assert all(not metric.delta for metric in app.metric)
+    assert not price_ranks(app)
 
     named(app.toggle, "Edit extracted values").set_value(True).run()
     named(app.text_input, "Shipping").set_value("-40")
@@ -215,7 +229,7 @@ def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes
     assert "page number that exists" in app.error[0].value
     assert named(app.text_input, "Shipping").value == "-40"
     assert named(app.text_input, "Shipping source page").value == "2"
-    assert "36 months" in app.dataframe[1].value.loc["Warranty", "1. BluePeak Business Tech"]
+    assert "36 months" in app.dataframe[0].value.loc["Warranty", "1. BluePeak Business Tech"]
     assert app.metric[0].value == "Cannot calculate"
     assert not app.session_state["result"]["corrections"]
 
@@ -225,8 +239,8 @@ def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes
     named(app.text_input, "Warranty").set_value("36 months")
     named(app.button, "Save corrections").click().run()
     assert app.metric[0].value == "USD 3,981.00"
-    assert not app.metric[0].delta
-    assert app.dataframe[0].value["Reason"].tolist() == ["Quoted total mismatch"]
+    assert not price_ranks(app)
+    assert any(row.value.startswith("Quoted total mismatch · BluePeak") for row in app.text)
     named(app.text_input, "Shipping").set_value("40.00")
     named(app.text_input, "Shipping source page").set_value("1")
     named(app.button, "Save corrections").click().run()
@@ -234,7 +248,7 @@ def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes
     assert not app.error
     assert not any("Price ranking is unavailable" in warning.value for warning in app.warning)
     assert app.metric[0].value == "USD 3,980.00"
-    assert app.metric[0].delta == "Lowest calculated total"
+    assert price_ranks(app)[0] == "Price rank: 1 of 3 · **Lowest calculated total**"
     assert app.dataframe[0].value.loc["Shipping", "1. BluePeak Business Tech"] == "40.00 · p. 1 · Corrected"
     assert any("summary is out of date" in warning.value for warning in app.warning)
     assert any(expander.label == "Original AI extraction" for expander in app.expander)
@@ -246,7 +260,7 @@ def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes
     assert summary_calls[-1]["quotes"][0]["shipping"] == "40.00"
     assert summary_calls[-1]["quotes"][0]["calculated_total"] == "3980.00"
     assert not any("summary is out of date" in warning.value for warning in app.warning)
-    assert app.metric[0].delta == "Lowest calculated total"
+    assert price_ranks(app)[0] == "Price rank: 1 of 3 · **Lowest calculated total**"
     named(app.button, "Load Sample Quotations").click().run()
     assert "result" not in app.session_state
     assert not app.metric
@@ -255,7 +269,7 @@ def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes
 def test_replaces_line_item_and_drops_unconfirmed_source_page(monkeypatch, sample_quotes):
     sample_quotes[0].line_items[1].description.value = "Wrong stand"
     app, _, _ = analyze_samples(monkeypatch, sample_quotes)
-    assert not app.metric[0].delta
+    assert not price_ranks(app)
     named(app.toggle, "Edit extracted values").set_value(True).run()
     named(app.text_input, "Delivery").set_value("12 business days")
     named(app.checkbox, "Remove line 2").check()
@@ -270,7 +284,7 @@ def test_replaces_line_item_and_drops_unconfirmed_source_page(monkeypatch, sampl
     named(app.button, "Save corrections").click().run()
     assert not app.exception
     assert not app.error
-    assert app.metric[0].delta == "Lowest calculated total"
+    assert price_ranks(app)[0] == "Price rank: 1 of 3 · **Lowest calculated total**"
     assert app.dataframe[0].value.loc["Delivery", "1. BluePeak Business Tech"] == "12 business days · Corrected"
     assert app.dataframe[0].value.loc["Tax", "1. BluePeak Business Tech"] == "0 · Corrected"
     assert app.dataframe[1].value.iloc[1].to_dict() == {
@@ -284,7 +298,7 @@ def test_replaces_line_item_and_drops_unconfirmed_source_page(monkeypatch, sampl
     assert original.delivery.page == 1
     named(app.text_input, "Tax").set_value("  ")
     named(app.button, "Save corrections").click().run()
-    assert app.dataframe[1].value.loc["Tax", "1. BluePeak Business Tech"] == "Not specified · Corrected"
+    assert app.dataframe[0].value.loc["Tax", "1. BluePeak Business Tech"] == "Not specified · Corrected"
     assert app.metric[0].value == "Cannot calculate"
 
 
@@ -542,10 +556,8 @@ def test_explanation_uses_current_ranking_and_saved_corrections(comparison_sessi
     assert {"Shipping · Not specified", "Tax · USD 0.00 · p. 1",
             "BluePeak Business Tech · Calculated total · Cannot calculate"} <= displayed
     assert "Price ranking is unavailable." not in displayed
-    assert app.dataframe[0].value.to_dict("records") == [
-        {"Reason": "Missing field", "Details": "BluePeak Business Tech (bluepeak.pdf) · Shipping · Not specified."},
-    ]
-    assert all(not metric.delta for metric in app.metric)
+    assert "Missing field · BluePeak Business Tech (bluepeak.pdf) · Shipping · Not specified." in displayed
+    assert not price_ranks(app)
 
     named(app.toggle, "Edit extracted values").set_value(True).run()
     named(app.text_input, "Shipping").set_value("41.00")
@@ -563,7 +575,7 @@ def test_explanation_uses_current_ranking_and_saved_corrections(comparison_sessi
     assert results[-1]["ranking_available"]
     assert results[-1]["breakdowns"][0]["charges"]["shipping"]["amount"] == "40.00"
     assert results[-1]["breakdowns"][0]["calculated_total"] == "3980.00"
-    assert app.metric[0].delta == "Lowest calculated total"
+    assert price_ranks(app)[0] == "Price rank: 1 of 3 · **Lowest calculated total**"
 
 
 def test_explanation_displays_tied_price_ranks(comparison_session, sample_quotes):
@@ -572,7 +584,11 @@ def test_explanation_displays_tied_price_ranks(comparison_session, sample_quotes
     app, _, ask, results = comparison_session()
     ask("What is the price ranking?")
     assert [len(group) for group in results[-1]["ranked_groups"]] == [2, 1]
-    assert [metric.delta for metric in app.metric] == ["Lowest calculated total", "", "Lowest calculated total"]
+    assert price_ranks(app) == [
+        "Price rank: 1 of 3 (tie) · **Tied for lowest calculated total**",
+        "Price rank: 3 of 3",
+        "Price rank: 1 of 3 (tie) · **Tied for lowest calculated total**",
+    ]
     assert any(text.value.startswith("Rank 1 (tie) · BluePeak") and "Northstar" in text.value for text in app.text)
     assert "Rank 3 · Cedar Workplace Systems (cedar.pdf)" in [text.value for text in app.text]
 
@@ -590,14 +606,16 @@ def test_groups_elm_oak_and_ash_blockers_with_expandable_fields(comparison_sessi
     ask("Why is ranking unavailable?")
 
     assert not results[-1]["ranking_available"]
-    assert all(not metric.delta for metric in app.metric)
-    assert app.dataframe[0].value.to_dict("records") == [
-        {"Reason": "Currency mismatch", "Details": "Elm Trade Supplies — EUR · Oak Workplace Gear, Ash Office Products — USD"},
-        {"Reason": "Product mismatch", "Details": "Elm Trade Supplies, Ash Office Products — Adjustable Stand S10 · Oak Workplace Gear — Fixed Stand S12"},
-        {"Reason": "Quantity mismatch — Display M24", "Details": "Elm Trade Supplies, Oak Workplace Gear — 10 · Ash Office Products — 9"},
-        {"Reason": "Quantity mismatch — Adjustable Stand S10", "Details": "Elm Trade Supplies — 10 · Ash Office Products — 11"},
+    assert not price_ranks(app)
+    reasons = [
+        "Currency mismatch · Elm Trade Supplies — EUR · Oak Workplace Gear, Ash Office Products — USD",
+        "Product mismatch · Elm Trade Supplies, Ash Office Products — Adjustable Stand S10 · Oak Workplace Gear — Fixed Stand S12",
+        "Quantity mismatch — Display M24 · Elm Trade Supplies, Oak Workplace Gear — 10 · Ash Office Products — 9",
+        "Quantity mismatch — Adjustable Stand S10 · Elm Trade Supplies — 10 · Ash Office Products — 11",
     ]
-    assert any(text.value.startswith("Currency mismatch · Elm Trade Supplies — EUR") for text in app.text)
+    displayed = [row.value for row in app.text]
+    assert "\n".join(reasons[:3]) in displayed
+    assert "\n".join(reasons) in displayed
     affected = named(app.expander, "Affected fields")
     assert not affected.proto.expanded
     assert len(affected.text) == len(results[-1]["blockers"]) == 11
@@ -612,12 +630,10 @@ def test_lists_separate_missing_invalid_and_conflicting_amounts(comparison_sessi
     sample_quotes[2].quoted_total.value = "4500.00"
     app, _, ask, _ = comparison_session()
     ask("Why is ranking unavailable?")
-    assert app.dataframe[0].value.to_dict("records") == [
-        {"Reason": "Missing field", "Details": "BluePeak Business Tech (bluepeak.pdf) · Shipping · Not specified."},
-        {"Reason": "Invalid amount", "Details": "Cedar Workplace Systems (cedar.pdf) · Tax · Could not be parsed."},
-        {"Reason": "Quoted total mismatch", "Details": (
-            "Northstar Office Supply (northstar.pdf) · Quoted total · Calculated total differs from the supplier's quoted total."
-        )},
-    ]
-    assert any(text.value.startswith("Missing field · BluePeak Business Tech") for text in app.text)
+    reasons = "\n".join((
+        "Missing field · BluePeak Business Tech (bluepeak.pdf) · Shipping · Not specified.",
+        "Invalid amount · Cedar Workplace Systems (cedar.pdf) · Tax · Could not be parsed.",
+        "Quoted total mismatch · Northstar Office Supply (northstar.pdf) · Quoted total · Calculated total differs from the supplier's quoted total.",
+    ))
+    assert [row.value for row in app.text].count(reasons) == 2
     assert all(expander.label != "Affected fields" for expander in app.expander)

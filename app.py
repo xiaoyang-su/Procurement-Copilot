@@ -44,6 +44,13 @@ def uploaded_documents_changed():
     clear_result()
 
 
+def load_sample_quotations():
+    paths = sorted((BASE / "data" / "samples").glob("*.pdf"))
+    st.session_state["sample_documents"] = [(p.name, p.read_bytes()) for p in paths]
+    st.session_state["upload_version"] = st.session_state.get("upload_version", 0) + 1
+    clear_result()
+
+
 def create_client():
     return genai.Client(vertexai=True, api_key=os.environ["GOOGLE_API_KEY"])
 
@@ -63,10 +70,6 @@ def show_quote_question(result, items, reviewed, comparison):
     st.subheader("Ask about the quotations")
     mode = st.radio("Question mode", ("Find evidence", "Explain prices"),
                     horizontal=True, key="question_mode")
-    st.caption(
-        "**Find evidence** locates a quoted value in the source PDF and shows the page and excerpt when available.  \n"
-        "**Explain prices** breaks down totals and price differences or shows what prevents a ranking."
-    )
     example = (
         "Why does Northstar cost more than BluePeak?" if mode == "Explain prices"
         else "Which page lists BluePeak's shipping charge?"
@@ -208,7 +211,7 @@ def grouped_blocker_details(groups, quote_labels, value_field):
     return " · ".join(details)
 
 
-def show_comparison_blockers(blockers, *, compact=False):
+def show_comparison_blockers(blockers, *, overview=False):
     reason_labels = {
         "quote_count": "Quotation count",
         "currency_mismatch": "Currency mismatch",
@@ -229,7 +232,7 @@ def show_comparison_blockers(blockers, *, compact=False):
         ):
             grouped[reason].append(blocker)
         else:
-            rows.append({"Reason": reason_labels[reason], "Details": comparison_blocker_text(blocker)})
+            rows.append(f"{reason_labels[reason]} · {comparison_blocker_text(blocker)}")
 
     quotes = {
         blocker["quote"]["quote_id"]: blocker["quote"]
@@ -245,28 +248,26 @@ def show_comparison_blockers(blockers, *, compact=False):
 
     if currencies := grouped.get("currency_mismatch"):
         by_currency = group_blockers(currencies, lambda blocker: blocker["detail"])
-        rows.append({"Reason": reason_labels["currency_mismatch"],
-                     "Details": grouped_blocker_details(by_currency, labels, "detail")})
+        rows.append(f"{reason_labels['currency_mismatch']} · {grouped_blocker_details(by_currency, labels, 'detail')}")
     if products := grouped.get("product_mismatch"):
         by_product = group_blockers(products, lambda blocker: product_key(blocker["product"]))
-        rows.append({"Reason": reason_labels["product_mismatch"],
-                     "Details": grouped_blocker_details(by_product, labels, "product")})
+        rows.append(f"{reason_labels['product_mismatch']} · {grouped_blocker_details(by_product, labels, 'product')}")
     by_product = group_blockers(grouped.get("quantity_mismatch", []), lambda blocker: product_key(blocker["product"]))
     for matches in by_product.values():
         product = matches[0]["product"].strip()
         by_quantity = group_blockers(matches, lambda blocker: Decimal(blocker["quantity"]))
-        rows.append({"Reason": f"{reason_labels['quantity_mismatch']} — {product}",
-                     "Details": grouped_blocker_details(by_quantity, labels, "quantity")})
+        rows.append(f"{reason_labels['quantity_mismatch']} — {product} · "
+                    f"{grouped_blocker_details(by_quantity, labels, 'quantity')}")
 
-    if compact:
-        st.text("\n".join(f"{row['Reason']} · {row['Details']}" for row in rows))
-    else:
-        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
-    if grouped:
-        with st.expander("Affected fields"):
-            for matches in grouped.values():
-                for blocker in matches:
-                    st.text(comparison_blocker_text(blocker))
+    visible_rows = rows[:3] if overview else rows
+    st.text("\n".join(visible_rows))
+    if len(rows) > len(visible_rows):
+        st.caption("Open ranking details to see all reasons.")
+    details = blockers if overview else [blocker for matches in grouped.values() for blocker in matches]
+    if details:
+        with st.expander("Ranking details" if overview else "Affected fields"):
+            for blocker in details:
+                st.text(comparison_blocker_text(blocker))
 
 
 def amount_display(record, currency=None):
@@ -450,7 +451,7 @@ def show_comparison_answer(answer):
         if requires_comparison and not record["ranking_available"]:
             if not shown_blockers:
                 st.text("Price ranking is unavailable.")
-                show_comparison_blockers(record["blockers"], compact=True)
+                show_comparison_blockers(record["blockers"])
                 shown_blockers = True
         elif intent == "ranking":
             position = 1
@@ -479,51 +480,123 @@ def show_comparison_answer(answer):
             st.info("Submit the question again to see a price answer.")
 
 
+def show_supplier_overview(items, reviewed, comparison, group):
+    quotes = [q for _, _, q in items]
+    st.header("Supplier comparison")
+    if notice := st.session_state.pop("correction_notice", None):
+        st.success(notice)
+    if not group["ranking_available"]:
+        st.warning("Price ranking is unavailable.")
+        show_comparison_blockers(group["blockers"], overview=True)
+    st.caption("Calculated totals include line items, shipping, tax, and other charges.")
+
+    positions = {}
+    next_position = 1
+    for tie in group["ranked_groups"] or []:
+        positions.update(dict.fromkeys((entry["quote_id"] for entry in tie), (next_position, len(tie) > 1)))
+        next_position += len(tie)
+
+    with st.container(key="supplier_overview"):
+        columns = st.columns(len(quotes))
+        for column, (name, _, q), review, entry in zip(columns, items, reviewed, comparison.catalog):
+            with column, st.container(border=True):
+                position, tied = positions.get(entry["quote_id"], (None, False))
+                supplier = show(q.supplier)
+                if (None, "supplier") in review.corrected:
+                    supplier = show_with_page(q.supplier, corrected=True)
+                st.metric(supplier, money(calculated_total(q), q.currency.value))
+                terms = []
+                if position is not None:
+                    tie_label = " (tie)" if tied else ""
+                    rank = f"Price rank: {position} of {len(quotes)}{tie_label}"
+                    if position == 1:
+                        lowest = "Tied for lowest calculated total" if tied else "Lowest calculated total"
+                        rank += f" · **{lowest}**"
+                    terms.append(rank)
+                for key in ("delivery", "warranty"):
+                    value = show_with_page(getattr(q, key), (None, key) in review.corrected)
+                    terms.append(f"**{QUOTE_LABELS[key]}** · {value}")
+                st.markdown("  \n".join(terms))
+                st.caption(name)
+
+    if comparison_scope_matches(quotes):
+        fastest = term_leaders(quotes, "delivery", highest=False)
+        longest = term_leaders(quotes, "warranty", highest=True)
+        if fastest:
+            st.write("**Fastest stated delivery:** " + ", ".join(fastest))
+        if longest:
+            st.write("**Longest stated warranty:** " + ", ".join(longest) + ". Check coverage and conditions in the source PDF.")
+
+
+def show_quotation_tables(items, reviewed):
+    table = []
+    for key, label in QUOTE_LABELS.items():
+        if key == "supplier":
+            continue
+        row = {"Field": label}
+        for index, review in enumerate(reviewed, 1):
+            q = review.quote
+            row[f"{index}. {show(q.supplier)}"] = show_with_page(
+                getattr(q, key), (None, key) in review.corrected,
+            )
+        table.append(row)
+    with st.expander("Quotation terms"):
+        st.dataframe(pd.DataFrame(table).set_index("Field"), use_container_width=True)
+    for (name, _, q), review in zip(items, reviewed):
+        with st.expander(f"Line items · {show(q.supplier)} ({name})"):
+            st.caption(f"Currency: {show_with_page(q.currency, (None, 'currency') in review.corrected)}")
+            if not q.line_items:
+                st.write("No product line items.")
+                continue
+            lines = []
+            for index, item in enumerate(q.line_items):
+                subtotal = line_subtotal(item)
+                pages = sorted({field.page for field in (item.quantity, item.unit_price) if field.page is not None})
+                subtotal_display = money(subtotal, q.currency.value)
+                if subtotal is not None and pages:
+                    subtotal_display += " · " + ", ".join(f"p. {page}" for page in pages)
+                lines.append({
+                    **{label: show_with_page(getattr(item, key), (index, key) in review.corrected)
+                       for key, label in LINE_LABELS.items()},
+                    "Calculated subtotal": subtotal_display,
+                })
+            st.dataframe(pd.DataFrame(lines), use_container_width=True, hide_index=True)
+
+
 load_dotenv()
 BASE = Path(__file__).resolve().parent
 st.set_page_config(page_title="Procurement Copilot", page_icon="◈", layout="wide")
 st.markdown("""<style>
-.stApp {background: #f6f8fc; color: #182338;}
-.block-container {max-width: 1200px; padding-top: 2rem;}
-h1, h2, h3 {color: #12223b;}
-div[data-testid="stMetric"] {background: white; border: 1px solid #e3e9f2; border-radius: 14px; padding: 18px;}
-div.stButton > button {border-radius: 9px; font-weight: 600;}
-div[data-testid="stExpander"] {background: white; border-radius: 10px;}
+.block-container {max-width: 1200px;}
+.st-key-supplier_overview [data-testid="stMetricLabel"] p {font-size: 1rem; font-weight: 600; white-space: normal;}
+.st-key-supplier_overview [data-testid="stMetricValue"] > div,
+[data-testid="stText"] {white-space: pre-wrap; overflow-wrap: anywhere;}
+.st-key-supplier_overview p, [data-testid="stExpander"] summary p {overflow-wrap: anywhere;}
 </style>""", unsafe_allow_html=True)
-st.caption("PROCUREMENT COPILOT  /  QUOTATION INTELLIGENCE")
-st.title("Better decisions start with a clearer comparison.")
-st.write("Compare two or three supplier quotations and review the evidence behind each offer.")
+st.title("Compare supplier quotations")
 
-left, right = st.columns([1, 2])
-with left:
-    st.subheader("1 · Choose quotations")
-    if st.button("Load Sample Quotations", use_container_width=True):
-        paths = sorted((BASE / "data" / "samples").glob("*.pdf"))
-        st.session_state["sample_documents"] = [(p.name, p.read_bytes()) for p in paths]
-        st.session_state["upload_version"] = st.session_state.get("upload_version", 0) + 1
-        clear_result()
-    uploaded = st.file_uploader(
-        "Or upload two or three text-based PDFs", type="pdf", accept_multiple_files=True,
-        key=f"upload_{st.session_state.get('upload_version', 0)}", on_change=uploaded_documents_changed,
-    )
-    samples = st.session_state.get("sample_documents", [])
-    documents = [(f.name, f.getvalue()) for f in uploaded] if uploaded else samples
-    if samples:
-        st.caption("Sample quotations")
-        for name, _ in samples:
-            st.text(f"📄 {name}")
-    valid_count = supported_quote_count(len(documents))
-    st.caption(f"Selected PDFs: {len(documents)}")
-    if not valid_count:
-        st.info(SELECT_QUOTATIONS)
-    analyze = st.button("Analyze Quotations", type="primary", use_container_width=True, disabled=not valid_count)
-    st.caption("Text-based PDFs only. Your document text is sent to Google Vertex AI for analysis.")
-
-with right:
-    st.subheader("2 · Review the comparison")
-    st.info("Review each source before making a purchase decision. AI can make mistakes.")
-    if not os.getenv("GOOGLE_API_KEY"):
-        st.warning("Add GOOGLE_API_KEY to a .env file in this project, then restart the app. See README for setup.")
+with st.container(border=True):
+    files, controls = st.columns([2, 1])
+    with files:
+        uploaded = st.file_uploader(
+            "Upload two or three text-based PDFs", type="pdf", accept_multiple_files=True,
+            key=f"upload_{st.session_state.get('upload_version', 0)}", on_change=uploaded_documents_changed,
+        )
+        samples = st.session_state.get("sample_documents", [])
+        documents = [(f.name, f.getvalue()) for f in uploaded] if uploaded else samples
+        if samples:
+            st.caption("Sample quotations")
+            st.text("\n".join(f"📄 {name}" for name, _ in samples))
+    with controls:
+        st.button("Load Sample Quotations", on_click=load_sample_quotations)
+        valid_count = supported_quote_count(len(documents))
+        st.caption(f"Selected PDFs: {len(documents)}")
+        if documents and not valid_count:
+            st.info(SELECT_QUOTATIONS)
+        if not os.getenv("GOOGLE_API_KEY"):
+            st.warning("Add GOOGLE_API_KEY to a .env file in this project, then restart the app. See README for setup.")
+        analyze = st.button("Analyze Quotations", type="primary", disabled=not valid_count)
+        st.write("Your document text is sent to Google Vertex AI for analysis.")
 
 if analyze:
     if not valid_count:
@@ -560,106 +633,34 @@ if "result" in st.session_state:
         (name, pages, review.quote)
         for (name, pages, _), review in zip(result["originals"], reviewed)
     ]
-    quotes = [q for _, _, q in items]
-    totals = [calculated_total(q) for q in quotes]
     comparison = ComparisonLookup([(name, quote) for name, _, quote in items])
     group = comparison.get_comparison_result({})
-    eligible = group["ranking_available"]
-    st.divider()
-    st.caption("SUPPLIER OVERVIEW")
-    st.header("Compare the offers")
-    if notice := st.session_state.pop("correction_notice", None):
-        st.success(notice)
-    edit_quote(result)
-    positions = {}
-    next_position = 1
-    for tie in group["ranked_groups"] or []:
-        positions.update(dict.fromkeys((entry["quote_id"] for entry in tie), next_position))
-        next_position += len(tie)
-    columns = st.columns(len(quotes))
-    for column, (name, _, q), total, review, entry in zip(columns, items, totals, reviewed, comparison.catalog):
-        with column:
-            position = positions.get(entry["quote_id"])
-            st.metric(show(q.supplier), money(total, q.currency.value),
-                      "Lowest calculated total" if position == 1 else None, delta_color="off")
-            if position is not None:
-                st.caption(f"Price rank: {position} of {len(quotes)}")
-            st.caption("  ·  ".join(
-                f"{QUOTE_LABELS[key]}: {show_with_page(getattr(q, key), (None, key) in review.corrected)}"
-                for key in ("delivery", "warranty")
-            ))
-            if (None, "supplier") in review.corrected:
-                st.caption(f"Supplier: {show_with_page(q.supplier, corrected=True)}")
-            st.caption(f"Source: {name}")
-    if not eligible:
-        st.warning("Price ranking is unavailable. Review the affected quotation fields below.")
-        show_comparison_blockers(group["blockers"])
-    if comparison_scope_matches(quotes):
-        fastest = term_leaders(quotes, "delivery", highest=False)
-        longest = term_leaders(quotes, "warranty", highest=True)
-        if fastest or longest:
-            st.subheader("At a glance")
-            if fastest:
-                st.write("**Fastest stated delivery:** " + ", ".join(fastest))
-            if longest:
-                st.write("**Longest stated warranty:** " + ", ".join(longest) + " — compare coverage and conditions in the source.")
-    table = []
-    for key, label in QUOTE_LABELS.items():
-        if key == "supplier":
-            continue
-        row = {"Field": label}
-        for index, review in enumerate(reviewed, 1):
-            q = review.quote
-            row[f"{index}. {show(q.supplier)}"] = show_with_page(
-                getattr(q, key), (None, key) in review.corrected,
-            )
-        table.append(row)
-    st.dataframe(pd.DataFrame(table).set_index("Field"), use_container_width=True)
-    st.subheader("Product line items")
-    for (name, _, q), review in zip(items, reviewed):
-        st.markdown(f"**{show(q.supplier)}**")
-        st.caption(f"Source: {name}  ·  Currency: {show_with_page(q.currency, (None, 'currency') in review.corrected)}")
-        if not q.line_items:
-            st.write("No product line items.")
-            continue
-        lines = []
-        for index, item in enumerate(q.line_items):
-            subtotal = line_subtotal(item)
-            pages = sorted({field.page for field in (item.quantity, item.unit_price) if field.page is not None})
-            subtotal_display = money(subtotal, q.currency.value)
-            if subtotal is not None and pages:
-                subtotal_display += " · " + ", ".join(f"p. {page}" for page in pages)
-            lines.append({
-                **{label: show_with_page(getattr(item, key), (index, key) in review.corrected)
-                   for key, label in LINE_LABELS.items()},
-                "Calculated subtotal": subtotal_display,
-            })
-        st.dataframe(pd.DataFrame(lines), use_container_width=True, hide_index=True)
-    st.caption(
-        "Verify extracted values against the indicated PDF pages. Calculated totals add all "
-        "product subtotals, shipping, tax, and other charges when each is available."
-    )
+    show_supplier_overview(items, reviewed, comparison, group)
     show_quote_question(result, items, reviewed, comparison)
     st.subheader("AI procurement summary")
     if result["summary_stale"] or result["summary"] is None:
         if st.button("Generate summary from current values"):
-            update_summary(result, items, eligible)
+            update_summary(result, items, group["ranking_available"])
     if result["summary_stale"] and result["summary"]:
         st.warning("AI summary is out of date. Regenerate it to include the current comparison.")
         with st.expander("Previous AI summary"):
             st.write(result["summary"])
     elif result["summary"]:
         st.info(result["summary"])
-    st.caption("AI recommendation based on the comparison values. Review assumptions and terms.")
+    st.caption("AI recommendation based on the comparison values. Verify assumptions and terms against the source PDFs.")
+    st.subheader("Quotation details")
+    show_quotation_tables(items, reviewed)
     if result["corrections"]:
         with st.expander("Original AI extraction"):
             for index in result["corrections"]:
                 name, _, original = result["originals"][index]
                 st.markdown(f"**{name}**")
                 st.json(original.model_dump(), expanded=False)
-    st.subheader("Source evidence")
-    for name, pages, _ in items:
+    st.subheader("Source PDFs")
+    for index, ((name, pages, _), (_, content)) in enumerate(zip(items, documents)):
         with st.expander(name):
+            st.download_button("Download PDF", content, file_name=name, mime="application/pdf", key=f"source_pdf_{index}")
             for page in pages:
                 st.markdown(f"**Page {page.page_number}**")
                 st.text(page.text or "No extractable text on this page.")
+    edit_quote(result)

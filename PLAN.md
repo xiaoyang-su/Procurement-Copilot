@@ -117,7 +117,7 @@ Keep UI, extraction, normalization, and comparison logic separate.
 
 ### Week 3 — Evaluation and Demo Day
 
-- [ ] Improve UI readability and visual hierarchy.
+- [x] Improve UI readability and visual hierarchy.
 - [x] Add an example scenario accessible in one click.
 - [x] Let buyers ask for the evidence behind a quoted value and return the source document, page, and relevant excerpt when available.
 - [x] Explain how totals are calculated or why price ranking is unavailable, using the existing calculations and comparison rules.
