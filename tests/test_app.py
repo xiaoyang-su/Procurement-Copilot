@@ -1,4 +1,5 @@
 import json
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -110,6 +111,7 @@ def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
         "Ask about the quotations", "AI procurement summary", "Quotation details", "Source PDFs",
     ]
     assert [section.label for section in app.expander] == [
+        "Procurement requirements (optional)",
         "Quotation terms",
         *(f"Line items · {quote.supplier.value} ({name})" for quote, name in zip(
             sample_quotes, ("bluepeak.pdf", "cedar.pdf", "northstar.pdf"),
@@ -123,6 +125,109 @@ def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
     assert summary["quotes"][2]["line_items"][0] == {
         "description": STAND, "quantity": "20", "unit_price": "20.00", "calculated_subtotal": "400.00",
     }
+
+
+def test_save_demo_requirements_without_changing_quote_results(monkeypatch, sample_quotes):
+    app, extraction_inputs, summary_inputs = start_app(monkeypatch, sample_quotes)
+    named(app.text_input, "Product 1").set_value(MONITOR)
+    named(app.text_input, "Quantity 1").set_value("20")
+    named(app.button, "Add product").click().run()
+    assert named(app.text_input, "Product 1").value == MONITOR
+    named(app.text_input, "Product 2").set_value(STAND)
+    named(app.text_input, "Quantity 2").set_value("20")
+    named(app.text_input, "Currency code").set_value(" usd ")
+    named(app.text_input, "Maximum budget (optional)").set_value("4,100")
+    named(app.text_input, "Maximum delivery time (optional)").set_value("7")
+    named(app.selectbox, "Delivery unit").select("Business days")
+    named(app.text_input, "Minimum warranty (optional)").set_value("2")
+    named(app.selectbox, "Warranty unit").select("Years")
+    named(app.button, "Save requirements").click().run()
+
+    assert not app.exception and not app.error
+    assert not extraction_inputs and not summary_inputs
+    saved = app.session_state["procurement_requirements"]
+    assert [(p.description, p.quantity) for p in saved.products] == [(MONITOR, 20), (STAND, 20)]
+    assert saved.currency == "USD"
+    assert saved.max_budget == Decimal("4100")
+    assert saved.max_delivery.model_dump() == {"days": 7, "unit": "business_days"}
+    assert saved.minimum_warranty_months == 24
+    assert any("Minimum warranty: 24 months" in line.value for line in app.text)
+
+    named(app.button, "Load Sample Quotations").click().run()
+    named(app.button, "Analyze Quotations").click().run()
+    assert app.session_state["procurement_requirements"] == saved
+    assert [metric.value for metric in app.metric] == ["USD 3,980.00", "USD 4,060.00", "USD 4,000.00"]
+    assert price_ranks(app)[0].startswith("Price rank: 1 of 3")
+    assert len(extraction_inputs) == 3 and len(summary_inputs) == 1
+
+    named(app.toggle, "Edit extracted values").set_value(True).run()
+    named(app.text_input, "Warranty").set_value("30 months")
+    named(app.button, "Save corrections").click().run()
+    assert app.session_state["result"]["corrections"][0].quote.warranty.value == "30 months"
+    assert app.session_state["procurement_requirements"] == saved
+
+    named(app.text_input, "Maximum delivery time (optional)").set_value("0")
+    named(app.selectbox, "Delivery unit").select("Calendar days")
+    named(app.text_input, "Maximum budget (optional)").set_value("0")
+    named(app.text_input, "Minimum warranty (optional)").set_value("0")
+    named(app.button, "Save requirements").click().run()
+    edited = app.session_state["procurement_requirements"]
+    assert edited.max_delivery.model_dump() == {"days": 0, "unit": "calendar_days"}
+    assert edited.max_budget == Decimal(0) and edited.minimum_warranty_months == 0
+    assert any("Maximum delivery time: 0 calendar days" in line.value for line in app.text)
+
+    named(app.button, "Clear requirements").click().run()
+    assert "procurement_requirements" not in app.session_state
+    assert named(app.text_input, "Product 1").value == ""
+    assert named(app.selectbox, "Delivery unit").value is None
+    assert not any(widget.label == "Product 2" for widget in app.text_input)
+    assert price_ranks(app)[0].startswith("Price rank: 1 of 3")
+    assert len(extraction_inputs) == 3 and len(summary_inputs) == 1
+
+
+def test_invalid_requirements_keep_draft_and_last_save(monkeypatch, sample_quotes):
+    app, _, _ = start_app(monkeypatch, sample_quotes)
+    named(app.button, "Save requirements").click().run()
+    assert "Enter at least one product and quantity." in [error.value for error in app.error]
+    assert "procurement_requirements" not in app.session_state
+
+    named(app.text_input, "Product 1").set_value(MONITOR)
+    named(app.text_input, "Quantity 1").set_value("20")
+    named(app.text_input, "Currency code").set_value("USD")
+    named(app.button, "Add product").click().run()
+    named(app.button, "Save requirements").click().run()
+    assert not app.error
+    saved = app.session_state["procurement_requirements"]
+    assert len(saved.products) == 1
+    assert saved.max_budget is saved.max_delivery is saved.minimum_warranty_months is None
+    assert any("Maximum budget: Not specified" in line.value for line in app.text)
+
+    named(app.text_input, "Product 2").set_value(STAND)
+    named(app.text_input, "Maximum delivery time (optional)").set_value("3")
+    named(app.text_input, "Minimum warranty (optional)").set_value("1.5")
+    named(app.button, "Save requirements").click().run()
+    assert not app.exception
+    assert {error.value for error in app.error} == {
+        "Enter a number without units or currency symbols.",
+        "Select business days or calendar days.",
+        "Select months or years.",
+        "Enter a non-negative whole number.",
+    }
+    assert named(app.text_input, "Product 2").value == STAND
+    assert named(app.text_input, "Minimum warranty (optional)").value == "1.5"
+    assert app.session_state["procurement_requirements"] == saved
+
+    named(app.text_input, "Product 1").set_value("")
+    named(app.text_input, "Quantity 1").set_value("")
+    named(app.text_input, "Quantity 2").set_value("10.5")
+    named(app.text_input, "Maximum delivery time (optional)").set_value("")
+    named(app.text_input, "Minimum warranty (optional)").set_value("6")
+    named(app.selectbox, "Warranty unit").select("Months")
+    named(app.button, "Save requirements").click().run()
+    assert not app.error
+    edited = app.session_state["procurement_requirements"]
+    assert [(p.description, p.quantity) for p in edited.products] == [(STAND, Decimal("10.5"))]
+    assert edited.minimum_warranty_months == 6
 
 
 @pytest.mark.skipif(not hasattr(AppTest, "file_uploader"), reason="AppTest upload controls are unavailable")
@@ -154,9 +259,17 @@ def test_upload_counts_and_switching_between_samples_and_uploads(monkeypatch, sa
     assert summary_inputs[0]["price_comparison_allowed"] is True
     assert list(app.dataframe[0].value.columns) == ["1. BluePeak Business Tech", "2. Northstar Office Supply"]
 
+    named(app.text_input, "Product 1").set_value(MONITOR)
+    named(app.text_input, "Quantity 1").set_value("20")
+    named(app.text_input, "Currency code").set_value("USD")
+    named(app.button, "Save requirements").click().run()
+    saved = app.session_state["procurement_requirements"]
+    assert len(extraction_inputs) == 2 and len(summary_inputs) == 1
+
     app.file_uploader[0].clear().run()
     assert "result" not in app.session_state
     assert "sample_documents" not in app.session_state
+    assert app.session_state["procurement_requirements"] == saved
     assert "Selected PDFs: 0" in [caption.value for caption in app.caption]
     assert named(app.button, "Analyze Quotations").proto.disabled
 
@@ -166,6 +279,7 @@ def test_upload_counts_and_switching_between_samples_and_uploads(monkeypatch, sa
     named(app.button, "Load Sample Quotations").click().run()
     assert not app.file_uploader[0].value
     assert "result" not in app.session_state
+    assert app.session_state["procurement_requirements"] == saved
     assert "Selected PDFs: 3" in [caption.value for caption in app.caption]
 
 

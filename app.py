@@ -21,6 +21,7 @@ from procurement_copilot.evidence import QuoteEvidence
 from procurement_copilot.llm import ask_comparison, ask_quote_evidence, extract_quote, summarize
 from procurement_copilot.pdf_parser import PDFExtractionError, extract_pdf_text
 from procurement_copilot.quote_editor import LINE_LABELS, QUOTE_LABELS, edit_quote, show_with_page
+from procurement_copilot.requirements_form import show_requirements_form
 
 
 MODEL_ERRORS = (genai_errors.APIError, httpx.RequestError, ValidationError, ValueError)
@@ -597,6 +598,8 @@ with st.container(border=True):
             st.warning("Add GOOGLE_API_KEY to a .env file in this project, then restart the app. See README for setup.")
         analyze = st.button("Analyze Quotations", type="primary", disabled=not valid_count)
         st.write("Your document text is sent to Google Vertex AI for analysis.")
+
+show_requirements_form()
 
 if analyze:
     if not valid_count:
