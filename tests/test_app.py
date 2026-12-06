@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 from google import genai
+from google.genai import types
 from streamlit.testing.v1 import AppTest
 
 APP = Path(__file__).resolve().parent.parent / "app.py"
@@ -31,7 +32,7 @@ def sample_quotes(make_quote):
     ]
 
 
-def analyze_samples(monkeypatch, quotes, *, all_summary_inputs=False):
+def analyze_samples(monkeypatch, quotes, *, all_summary_inputs=False, evidence_response=None):
     monkeypatch.setenv("GOOGLE_API_KEY", "test-key")
     extraction_inputs = []
     summary_inputs = []
@@ -39,7 +40,10 @@ def analyze_samples(monkeypatch, quotes, *, all_summary_inputs=False):
     def generate_content(*, contents, config, **kwargs):
         if config.response_schema is not None:
             extraction_inputs.append(contents)
-            return SimpleNamespace(text=quotes[len(extraction_inputs) - 1].model_dump_json())
+            index = (len(extraction_inputs) - 1) % len(quotes)
+            return SimpleNamespace(text=quotes[index].model_dump_json())
+        if config.tools is not None:
+            return evidence_response(contents, config)
         summary_inputs.append(json.loads(contents))
         return SimpleNamespace(text="Review the extracted prices and terms.")
 
@@ -229,3 +233,102 @@ def test_replaces_line_item_and_drops_unconfirmed_source_page(monkeypatch, sampl
     named(app.button, "Save corrections").click().run()
     assert app.dataframe[0].value.loc["Tax", "1. BluePeak Business Tech"] == "Not specified · Corrected"
     assert app.metric[0].value == "Cannot calculate"
+
+
+def test_evidence_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
+    selections = {
+        "How much does BluePeak charge for shipping?": (0, "shipping", None),
+        "Which page lists Northstar's shipping charge?": (2, "shipping", None),
+        "Where is Cedar's unit price for the monitor stand listed?": (1, "unit_price", 1),
+    }
+    tool_results = []
+    saved_quote_id = None
+
+    def reply(part):
+        return types.GenerateContentResponse(candidates=[
+            types.Candidate(content=types.Content(role="model", parts=[part])),
+        ])
+
+    def evidence_response(contents, config):
+        nonlocal saved_quote_id
+        request = json.loads(contents[0].parts[0].text)
+        question = request["question"]
+        if len(contents) == 1:
+            if question == "Which page lists the shipping charge?":
+                return reply(types.Part(text="Which supplier are you asking about?"))
+            if question == "Look up the previous quotation.":
+                args = {"quote_id": saved_quote_id, "field": "shipping"}
+            else:
+                quote_index, field, line_index = selections[question]
+                quote = request["current_quotations"][quote_index]
+                args = {"quote_id": quote["quote_id"], "field": field}
+                if line_index is not None:
+                    args["line_id"] = quote["lines"][line_index]["line_id"]
+                if saved_quote_id is None:
+                    saved_quote_id = args["quote_id"]
+            return reply(types.Part.from_function_call(name="get_quote_evidence", args=args))
+
+        assert len(contents) == 3
+        assert contents[1].role == "model"
+        assert contents[1].parts[0].function_call.name == "get_quote_evidence"
+        response = contents[2].parts[0].function_response
+        assert response.name == "get_quote_evidence"
+        tool_results.append(response.response)
+        return reply(types.Part(text="I checked the current quotation."))
+
+    app, _, _ = analyze_samples(monkeypatch, sample_quotes, evidence_response=evidence_response)
+    assert any(title.value == "Ask about quote evidence" for title in app.subheader)
+
+    def ask(question):
+        named(app.text_input, "Which quoted value would you like to verify?").set_value(question)
+        named(app.button, "Find evidence").click().run()
+        assert not app.exception
+        assert not app.error
+
+    expected = [
+        ("bluepeak.pdf", "USD 40.00", "Shipping cost: 40.00"),
+        ("northstar.pdf", "USD 300.00", "Shipping cost: 300.00"),
+        ("cedar.pdf", "USD 24.00", f"Product: {STAND}\nQuantity: 20\nUnit price: 24.00"),
+    ]
+    for question, (filename, amount, excerpt) in zip(selections, expected):
+        ask(question)
+        assert tool_results[-1]["status"] == "verified"
+        assert tool_results[-1]["excerpt"] == excerpt
+        displayed = [element.value for element in app.text]
+        assert "I checked the current quotation." in displayed
+        assert f"{filename} · Page 1" in displayed
+        assert excerpt in displayed
+        assert any(amount in text and "AI extraction" in text for text in displayed)
+
+    named(app.toggle, "Edit extracted values").set_value(True).run()
+    named(app.text_input, "Shipping").set_value("41.00")
+    named(app.button, "Save corrections").click().run()
+    assert "evidence_answer" not in app.session_state["result"]
+    ask("How much does BluePeak charge for shipping?")
+    result = tool_results[-1]
+    assert (result["value"], result["origin"], result["page"], result["excerpt"]) == (
+        "41.00", "corrected", None, None,
+    )
+    assert any("USD 41.00 · Human correction" in line.value for line in app.text)
+    assert any("No PDF excerpt supports the current value" in warning.value for warning in app.warning)
+    assert not any(line.value == "Shipping cost: 40.00" for line in app.text)
+
+    named(app.text_input, "Shipping source page").set_value("1")
+    named(app.button, "Save corrections").click().run()
+    ask("How much does BluePeak charge for shipping?")
+    assert tool_results[-1]["status"] == "evidence_not_found"
+    assert any(line.value == "bluepeak.pdf · Page 1 (needs review)" for line in app.text)
+    ask("Which page lists the shipping charge?")
+    assert len(tool_results) == 5
+    assert any("The evidence tool was not called" in message.value for message in app.info)
+
+    named(app.button, "Load Sample Quotations").click().run()
+    assert "result" not in app.session_state
+    assert not any(button.label == "Find evidence" for button in app.button)
+    other_pdfs = sorted((APP.parent / "evaluation" / "pdfs").glob("*.pdf"))[:3]
+    app.session_state["documents"] = [(path.name, path.read_bytes()) for path in other_pdfs]
+    named(app.button, "Analyze Quotations").click().run()
+    assert [name for name, _, _ in app.session_state["result"]["originals"]] == [path.name for path in other_pdfs]
+    ask("Look up the previous quotation.")
+    assert tool_results[-1] == {"status": "invalid_arguments"}
+    assert any("The evidence tool call failed" in warning.value for warning in app.warning)

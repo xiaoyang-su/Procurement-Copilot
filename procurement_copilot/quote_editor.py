@@ -84,6 +84,7 @@ def edit_quote(result):
     if edited != reviewed:
         result["corrections"][index] = edited
         result["summary_stale"] = True
+        result.pop("evidence_answer", None)
     st.session_state.pop(added_key, None)
     result["editor_version"] += 1
     st.session_state["correction_notice"] = f"Saved corrections for {name}."

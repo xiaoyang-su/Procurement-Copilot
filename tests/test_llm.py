@@ -5,7 +5,9 @@ import pytest
 from google import genai
 from pydantic import ValidationError
 
-from procurement_copilot.llm import extract_quote, summarize
+from procurement_copilot.corrections import ReviewedQuote
+from procurement_copilot.evidence import QuoteEvidence
+from procurement_copilot.llm import ask_quote_evidence, extract_quote, summarize
 from procurement_copilot.pdf_parser import PageText
 
 
@@ -34,6 +36,7 @@ def test_llm_calls_use_structured_schema_and_ignore_invalid_pages(make_quote):
     assert "[PAGE 1]" in calls[0]["contents"]
     assert summarize(client, [{"supplier": "Acme"}], False) == "Review the quoted terms."
     assert '"price_comparison_allowed": false' in calls[1]["contents"]
+    assert "Write the summary in English." in calls[1]["config"].system_instruction
 
 
 @pytest.mark.parametrize("text,expected", [(None, ValueError), ("not json", ValidationError)])
@@ -67,3 +70,47 @@ def test_real_sdk_builds_vertex_structured_request(monkeypatch, make_quote):
     }
     assert result.supplier.value == "Acme"
     assert result.line_items[0].unit_price.value == "10.00"
+
+
+@pytest.mark.parametrize("final_succeeds", [True, False])
+def test_real_sdk_round_trips_evidence_call_with_mocked_transport(monkeypatch, make_quote, final_succeeds):
+    lookup = QuoteEvidence([("acme.pdf", [PageText(1, "Shipping: USD 40.00")],
+                             ReviewedQuote(make_quote(shipping="40")))])
+    quote = lookup.catalog[0]
+    requests = []
+    call = {"name": "get_quote_evidence", "args": {"quote_id": quote["quote_id"], "field": "shipping"}}
+
+    def send(self, request, **kwargs):
+        requests.append(json.loads(request.content))
+        if len(requests) == 1:
+            part = {"functionCall": call, "thoughtSignature": "dGVzdA=="}
+        elif final_succeeds:
+            part = {"text": "Acme lists a shipping charge of 40."}
+        else:
+            raise httpx.ConnectError("simulated connection failure", request=request)
+        return httpx.Response(200, request=request, json={
+            "candidates": [{"content": {"role": "model", "parts": [part]}, "finishReason": "STOP"}],
+        })
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    answer = ask_quote_evidence(
+        genai.Client(vertexai=True, api_key="test-key"), lookup, "Where does Acme state shipping?",
+    )
+    assert len(requests) == 2
+    first, second = requests
+    assert "Answer in English" in first["systemInstruction"]["parts"][0]["text"]
+    declarations = first["tools"][0]["functionDeclarations"]
+    assert [declaration["name"] for declaration in declarations] == ["get_quote_evidence"]
+    properties = declarations[0]["parameters"]["properties"]
+    assert properties["quote_id"]["enum"] == [quote["quote_id"]]
+    assert properties["line_id"]["enum"] == [quote["lines"][0]["line_id"]]
+    assert {"shipping", "unit_price"} <= set(properties["field"]["enum"])
+    assert set(properties) == {"quote_id", "field", "line_id"}
+    assert second["toolConfig"]["functionCallingConfig"]["mode"] == "NONE"
+    assert second["contents"][1]["parts"][0] == {"functionCall": call, "thoughtSignature": "dGVzdA=="}
+    payload = second["contents"][2]["parts"][0]["functionResponse"]
+    assert payload["name"] == "get_quote_evidence"
+    assert payload["response"] == answer.results[0]
+    assert payload["response"]["excerpt"] == "Shipping: USD 40.00"
+    assert answer.status == ("answered" if final_succeeds else "failed")
+    assert answer.text == ("Acme lists a shipping charge of 40." if final_succeeds else None)

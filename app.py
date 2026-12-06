@@ -13,7 +13,8 @@ from procurement_copilot.comparison import (
     price_warnings, ranking, show, summary_rows, term_leaders,
 )
 from procurement_copilot.corrections import ReviewedQuote
-from procurement_copilot.llm import extract_quote, summarize
+from procurement_copilot.evidence import QuoteEvidence
+from procurement_copilot.llm import ask_quote_evidence, extract_quote, summarize
 from procurement_copilot.pdf_parser import PDFExtractionError, extract_pdf_text
 from procurement_copilot.quote_editor import LINE_LABELS, QUOTE_LABELS, edit_quote, show_with_page
 
@@ -24,6 +25,7 @@ SUMMARY_ERRORS = (*MODEL_ERRORS, KeyError)
 
 def clear_result():
     st.session_state.pop("result", None)
+    st.session_state.pop("evidence_question", None)
     st.session_state.pop("correction_notice", None)
     st.session_state.pop("edit_quotes", None)
     for key in list(st.session_state):
@@ -54,6 +56,73 @@ def update_summary(result, items, eligible):
         result["summary_stale"] = False
     except SUMMARY_ERRORS as exc:
         st.error(f"Summary failed ({type(exc).__name__}). Check model access and try again.")
+
+
+def show_evidence_question(result, items, reviewed):
+    st.subheader("Ask about quote evidence")
+    with st.form("quote_evidence"):
+        question = st.text_input(
+            "Which quoted value would you like to verify?", key="evidence_question",
+            placeholder="How much does BluePeak charge for shipping, and on which page?",
+        )
+        submitted = st.form_submit_button("Find evidence")
+
+    if submitted:
+        result.pop("evidence_answer", None)
+        if not question.strip():
+            st.info("Enter a question about a quoted value.")
+        else:
+            lookup = QuoteEvidence([(name, pages, review) for (name, pages, _), review in zip(items, reviewed)])
+            try:
+                with st.spinner("Looking up quote evidence…"):
+                    result["evidence_answer"] = ask_quote_evidence(create_client(), lookup, question.strip())
+            except (*MODEL_ERRORS, KeyError):
+                st.error("The evidence lookup failed. Check your Gemini connection and try again.")
+
+    answer = result.get("evidence_answer")
+    if answer is None:
+        return
+    if answer.status == "not_called":
+        st.info(
+            "The evidence tool was not called. Specify the supplier or filename, the field to verify, "
+            "and the product or line number if applicable."
+        )
+        return
+    if answer.status == "failed":
+        st.warning("Gemini could not complete the answer. " + (
+            "The lookup results are shown below." if answer.results else "Please try again."
+        ))
+    if answer.text and any(record["status"] == "verified" for record in answer.results):
+        st.text(answer.text)
+
+    for record in answer.results:
+        status = record["status"]
+        if status == "invalid_arguments":
+            st.warning("The evidence tool call failed. Check the supplier, field, and line item, then try again.")
+            continue
+        label = (QUOTE_LABELS | LINE_LABELS)[record["field"]]
+        origin = "Human correction" if record["origin"] == "corrected" else "AI extraction"
+        value = record["value"] or "Not specified"
+        if record["value"] is not None and record["currency"]:
+            value = f"{record['currency']} {value}"
+        subject = record["supplier"] or record["file_name"]
+        if record["line_number"] is not None:
+            subject += f" · Line {record['line_number']}"
+            if record["product"]:
+                subject += f" · {record['product']}"
+        st.text(f"{subject} · {label} · {value} · {origin}")
+        if status == "verified":
+            st.text(f"{record['file_name']} · Page {record['page']}")
+            st.text(record["excerpt"])
+        else:
+            reference = record["file_name"]
+            if record["page"] is not None:
+                reference += f" · Page {record['page']} (needs review)"
+            st.text(reference)
+            if status == "missing_value":
+                st.warning("This field is missing. There is no evidence to verify.")
+            else:
+                st.warning("No PDF excerpt supports the current value. Review the source.")
 
 
 load_dotenv()
@@ -230,6 +299,7 @@ if "result" in st.session_state:
         "Verify extracted values against the indicated PDF pages. Calculated totals add all "
         "product subtotals, shipping, tax, and other charges when each is available."
     )
+    show_evidence_question(result, items, reviewed)
     st.subheader("AI procurement summary")
     if result["summary_stale"] or result["summary"] is None:
         if st.button("Generate summary from current values"):
