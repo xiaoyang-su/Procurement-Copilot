@@ -1,6 +1,8 @@
 """Conservative deterministic calculations and display formatting."""
 
 import re
+from collections import defaultdict
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
 from .models import ExtractedField, LineItem, Quotation
@@ -52,36 +54,103 @@ def money(value: Decimal | None, currency: str | None) -> str:
     return f"{currency} {amount}" if currency else amount
 
 
-def item_quantities(quote: Quotation) -> dict[str, Decimal] | None:
-    quantities = {}
-    for item in quote.line_items:
-        description = " ".join((item.description.value or "").casefold().split())
-        quantity = number(item.quantity.value)
-        if not description or description in quantities or quantity is None or quantity <= 0:
-            return None
-        quantities[description] = quantity
-    return quantities or None
+def product_key(description: str | None) -> str:
+    return " ".join((description or "").casefold().split())
+
+
+@dataclass(frozen=True)
+class RankingBlocker:
+    reason: str
+    quote_index: int | None = None
+    field: str | None = None
+    detail: str | None = None
+    product: str | None = None
+    quantity: Decimal | None = None
+    missing_quote_indices: tuple[int, ...] = ()
+
+
+def scope_blockers(quotes: list[Quotation], confirmed: bool) -> list[RankingBlocker]:
+    blockers = []
+    if not confirmed:
+        blockers.append(RankingBlocker("unconfirmed"))
+    if len(quotes) != 3:
+        blockers.append(RankingBlocker("quote_count"))
+
+    currencies = {}
+    products = defaultdict(list)
+    complete_product_lists = set()
+    for index, quote in enumerate(quotes):
+        currency = (quote.currency.value or "").strip().upper()
+        if currency in {"", "NOT SPECIFIED"}:
+            blockers.append(RankingBlocker("missing", index, "currency"))
+        else:
+            currencies[index] = currency
+
+        lines = defaultdict(list)
+        if not quote.line_items:
+            blockers.append(RankingBlocker("missing", index, "line_items"))
+        for line, item in enumerate(quote.line_items, 1):
+            description = product_key(item.description.value)
+            quantity = number(item.quantity.value)
+            if description:
+                lines[description].append((line, item, quantity))
+            else:
+                blockers.append(RankingBlocker("missing", index, f"line_items[{line}].description"))
+            quantity_path = f"line_items[{line}].quantity"
+            if quantity is None:
+                reason = "invalid" if (item.quantity.value or "").strip() else "missing"
+                blockers.append(RankingBlocker(reason, index, quantity_path))
+            elif quantity <= 0:
+                blockers.append(RankingBlocker("nonpositive_quantity", index, quantity_path))
+
+        if lines and sum(len(matches) for matches in lines.values()) == len(quote.line_items):
+            complete_product_lists.add(index)
+        for description, matches in lines.items():
+            line, item, quantity = matches[0]
+            if len(matches) > 1:
+                quantity = None
+                for duplicate_line, duplicate_item, _ in matches:
+                    blockers.append(RankingBlocker(
+                        "duplicate_product", index, f"line_items[{duplicate_line}].description",
+                        duplicate_item.description.value,
+                    ))
+            products[description].append((index, line, item, quantity))
+
+    if len(set(currencies.values())) > 1:
+        blockers.extend(RankingBlocker("currency_mismatch", index, "currency", currency)
+                        for index, currency in currencies.items())
+
+    for matches in products.values():
+        present = {index for index, _, _, _ in matches}
+        missing = tuple(sorted(complete_product_lists - present))
+        if missing:
+            blockers.extend(
+                RankingBlocker(
+                    "product_mismatch", index, f"line_items[{line}].description", item.description.value,
+                    product=item.description.value, missing_quote_indices=missing,
+                )
+                for index, line, item, _ in matches
+            )
+        quantities = [(index, line, item, quantity) for index, line, item, quantity in matches
+                      if quantity is not None and quantity > 0]
+        if len({quantity for _, _, _, quantity in quantities}) > 1:
+            blockers.extend(
+                RankingBlocker(
+                    "quantity_mismatch", index, f"line_items[{line}].quantity",
+                    f"{item.quantity.value} × {item.description.value}",
+                    product=item.description.value, quantity=quantity,
+                )
+                for index, line, item, quantity in quantities
+            )
+    return blockers
 
 
 def comparison_scope_matches(quotes: list[Quotation], confirmed: bool) -> bool:
-    if not confirmed or len(quotes) != 3:
-        return False
-    currencies = {(q.currency.value or "").strip().upper() for q in quotes}
-    if len(currencies) != 1 or currencies & {"", "NOT SPECIFIED"}:
-        return False
-    quantities = [item_quantities(q) for q in quotes]
-    return quantities[0] is not None and quantities[0] == quantities[1] == quantities[2]
+    return not scope_blockers(quotes, confirmed)
 
 
 def comparison_eligible(quotes: list[Quotation], confirmed: bool) -> bool:
-    if not comparison_scope_matches(quotes, confirmed):
-        return False
-    for quote in quotes:
-        total = calculated_total(quote)
-        quoted = quote.quoted_total.value
-        if total is None or (quoted and quoted.strip() and number(quoted) != total):
-            return False
-    return True
+    return ranking(quotes, confirmed) is not None
 
 
 def price_warnings(quote: Quotation, total: Decimal | None) -> list[tuple[str, str]]:
@@ -109,11 +178,25 @@ def price_warnings(quote: Quotation, total: Decimal | None) -> list[tuple[str, s
 
 def ranking(quotes: list[Quotation], confirmed: bool) -> list[list[int]] | None:
     """Return groups of tied supplier indices, from lowest total to highest."""
-    if not comparison_eligible(quotes, confirmed):
-        return None
+    order, _ = ranking_with_blockers(quotes, confirmed)
+    return order
+
+
+def ranking_with_blockers(
+    quotes: list[Quotation], confirmed: bool,
+) -> tuple[list[list[int]] | None, list[RankingBlocker]]:
     totals = [calculated_total(quote) for quote in quotes]
-    return [[index for index, total in enumerate(totals) if total == price]
-            for price in sorted(set(totals))]
+    blockers = scope_blockers(quotes, confirmed)
+    blockers.extend(
+        RankingBlocker(reason, index, field)
+        for index, (quote, total) in enumerate(zip(quotes, totals))
+        for reason, field in price_warnings(quote, total)
+    )
+    if blockers:
+        return None, list(dict.fromkeys(blockers))
+    order = [[index for index, total in enumerate(totals) if total == price]
+             for price in sorted(set(totals))]
+    return order, []
 
 
 def summary_rows(named_quotes: list[tuple[str, Quotation]]) -> list[dict]:

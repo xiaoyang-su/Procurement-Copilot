@@ -120,7 +120,7 @@ Keep UI, extraction, normalization, and comparison logic separate.
 - [ ] Improve UI readability and visual hierarchy.
 - [x] Add an example scenario accessible in one click.
 - [x] Let buyers ask for the evidence behind a quoted value and return the source document, page, and relevant excerpt when available.
-- [ ] Explain how totals are calculated or why price ranking is unavailable, using the existing calculations and comparison rules.
+- [x] Explain how totals are calculated or why price ranking is unavailable, using the existing calculations and comparison rules.
 - [ ] Measure extraction accuracy against manually labeled fields.
 - [ ] Compare assisted and manual review time on a small test.
 - [ ] Fix critical failure cases.

@@ -2,7 +2,11 @@ from decimal import Decimal
 
 import pytest
 
-from procurement_copilot.comparison import calculated_total, comparison_eligible, line_subtotal, term_leaders
+from procurement_copilot.comparison import (
+    RankingBlocker, calculated_total, comparison_eligible, comparison_scope_matches,
+    line_subtotal, ranking, ranking_with_blockers, term_leaders,
+)
+from procurement_copilot.comparison_lookup import ComparisonLookup
 
 
 @pytest.fixture
@@ -97,3 +101,91 @@ def test_shared_missing_currency_still_disables_ranking(quotes):
     for quote in quotes:
         quote.currency.value = "Not specified"
     assert not comparison_eligible(quotes, True)
+
+
+def test_reports_all_ranking_blockers_with_quote_and_field(quotes):
+    quotes[0].currency.value = "EUR"
+    quotes[0].shipping.value = "unknown"
+    quotes[1].line_items[0].quantity.value = "19"
+    quotes[2].line_items[0].description.value = "Screen arm"
+    quotes[2].quoted_total.value = "3999"
+
+    order, blockers = ranking_with_blockers(quotes, False)
+    assert order is ranking(quotes, False) is None
+    assert not comparison_scope_matches(quotes, False)
+    assert {(b.reason, b.quote_index, b.field) for b in blockers} == {
+        ("unconfirmed", None, None),
+        ("currency_mismatch", 0, "currency"),
+        ("currency_mismatch", 1, "currency"),
+        ("currency_mismatch", 2, "currency"),
+        ("quantity_mismatch", 0, "line_items[1].quantity"),
+        ("quantity_mismatch", 1, "line_items[1].quantity"),
+        ("quantity_mismatch", 2, "line_items[2].quantity"),
+        ("product_mismatch", 0, "line_items[2].description"),
+        ("product_mismatch", 1, "line_items[2].description"),
+        ("product_mismatch", 2, "line_items[1].description"),
+        ("invalid", 0, "shipping"),
+        ("mismatch", 1, "quoted_total"),
+        ("mismatch", 2, "quoted_total"),
+    }
+
+
+def test_known_product_mismatch_is_reported_alongside_an_unidentified_line(quotes):
+    quotes[0].line_items[0].description.value = "Screen arm"
+    quotes[0].line_items[1].description.value = None
+    order, blockers = ranking_with_blockers(quotes, True)
+    assert order is None
+    assert blockers == [
+        RankingBlocker("missing", 0, "line_items[2].description"),
+        RankingBlocker(
+            "product_mismatch", 0, "line_items[1].description", "Screen arm",
+            product="Screen arm", missing_quote_indices=(1, 2),
+        ),
+    ]
+
+    quotes[2].line_items[1].description.value = None
+    _, blockers = ranking_with_blockers(quotes, True)
+    screen_arm = next(blocker for blocker in blockers if blocker.product == "Screen arm")
+    assert screen_arm.missing_quote_indices == (1,)
+
+
+def test_explicit_zero_shipping_and_ties_are_eligible(quotes):
+    quotes[0].shipping.value = "0"
+    quotes[0].quoted_total.value = None
+    quotes[2].shipping.value = "240"
+    quotes[2].quoted_total.value = "3940"
+    lookup = ComparisonLookup([(f"{index}.pdf", quote) for index, quote in enumerate(quotes)], True)
+    first, _, third = [quote["quote_id"] for quote in lookup.catalog]
+    args = {"quote_id": first, "compare_to_quote_id": third}
+    facts = lookup.get_comparison_result(args)
+    assert ranking(quotes, True) == [[0, 2], [1]]
+    assert facts["ranked_groups"] == [[lookup.catalog[0], lookup.catalog[2]], [lookup.catalog[1]]]
+    assert Decimal(facts["difference"]["total_difference"]) == 0
+    assert facts["breakdowns"][0]["charges"]["shipping"]["amount"] == "0"
+    assert facts["breakdowns"][0]["quoted_total_status"] == "missing"
+
+    quotes[0].shipping.value = None
+    facts = lookup.get_comparison_result(args)
+    assert ranking(quotes, True) is None
+    assert facts["ranked_groups"] is facts["difference"] is None
+    assert facts["blockers"] == [
+        {"reason": "missing", "field": "shipping", "detail": None, "quote": lookup.catalog[0]},
+    ]
+    assert facts["breakdowns"][0]["charges"]["shipping"]["amount"] is None
+    assert facts["breakdowns"][0]["calculated_total"] is None
+
+
+@pytest.mark.parametrize("value, reason", [(None, "missing"), ("several", "invalid"), ("0", "nonpositive_quantity")])
+def test_quantity_blocker_points_to_exact_line(quotes, value, reason):
+    quotes[0].line_items[1].quantity.value = value
+    order, blockers = ranking_with_blockers(quotes, True)
+    assert order is None
+    assert blockers.count(RankingBlocker(reason, 0, "line_items[2].quantity")) == 1
+
+
+@pytest.mark.parametrize("args", [
+    None, [], {"quote_id": None}, {"quote_id": 0}, {"shipping": 0}, {"compare_to_quote_id": "unknown"},
+])
+def test_comparison_lookup_rejects_malformed_arguments(quotes, args):
+    lookup = ComparisonLookup([("example.pdf", quote) for quote in quotes], True)
+    assert lookup.get_comparison_result(args) == {"status": "invalid_arguments"}

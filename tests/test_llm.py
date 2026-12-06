@@ -5,9 +5,10 @@ import pytest
 from google import genai
 from pydantic import ValidationError
 
+from procurement_copilot.comparison_lookup import ComparisonLookup
 from procurement_copilot.corrections import ReviewedQuote
 from procurement_copilot.evidence import QuoteEvidence
-from procurement_copilot.llm import ask_quote_evidence, extract_quote, summarize
+from procurement_copilot.llm import ask_comparison, ask_quote_evidence, extract_quote, summarize
 from procurement_copilot.pdf_parser import PageText
 
 
@@ -114,3 +115,44 @@ def test_real_sdk_round_trips_evidence_call_with_mocked_transport(monkeypatch, m
     assert payload["response"]["excerpt"] == "Shipping: USD 40.00"
     assert answer.status == ("answered" if final_succeeds else "failed")
     assert answer.text == ("Acme lists a shipping charge of 40." if final_succeeds else None)
+
+
+@pytest.mark.parametrize("select_quote", [False, True])
+def test_real_sdk_round_trips_comparison_call_with_mocked_transport(monkeypatch, make_quote, select_quote):
+    lookup = ComparisonLookup(
+        [("a.pdf", make_quote()), ("b.pdf", make_quote(shipping=None)), ("c.pdf", make_quote())],
+        confirmed=True,
+    )
+    ids = [entry["quote_id"] for entry in lookup.catalog]
+    call = {"name": "get_comparison_result"}
+    if select_quote:
+        call["args"] = {"quote_id": ids[1]}
+    requests = []
+
+    def send(self, request, **kwargs):
+        requests.append(json.loads(request.content))
+        part = ({"functionCall": call, "thoughtSignature": "dGVzdA=="} if len(requests) == 1
+                else {"text": "The second quote has no shipping amount."})
+        return httpx.Response(200, request=request, json={
+            "candidates": [{"content": {"role": "model", "parts": [part]}, "finishReason": "STOP"}],
+        })
+
+    monkeypatch.setattr(httpx.Client, "send", send)
+    answer = ask_comparison(
+        genai.Client(vertexai=True, api_key="test-key"), lookup, "Why is ranking unavailable?",
+    )
+    first, second = requests
+    declaration, = first["tools"][0]["functionDeclarations"]
+    assert declaration["name"] == "get_comparison_result"
+    assert not declaration["parameters"].get("required")
+    assert declaration["parameters"]["properties"]["quote_id"]["enum"] == ids
+    assert second["contents"][1]["parts"][0] == {"functionCall": call, "thoughtSignature": "dGVzdA=="}
+    response = second["contents"][2]["parts"][0]["functionResponse"]
+    assert response["name"] == "get_comparison_result"
+    assert response["response"] == answer.results[0]
+    facts = response["response"]
+    assert facts["blockers"][0]["field"] == "shipping"
+    assert facts["blockers"][0]["quote"]["file_name"] == "b.pdf"
+    assert facts["ranking_available"] is False
+    assert len(facts["breakdowns"]) == int(select_quote)
+    assert answer.status == "answered"
