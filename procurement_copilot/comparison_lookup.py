@@ -76,10 +76,9 @@ def cost_difference(quote: dict, reference: dict) -> dict:
 
 
 class ComparisonLookup:
-    def __init__(self, named_quotes: list[tuple[str, Quotation]], confirmed: bool):
+    def __init__(self, named_quotes: list[tuple[str, Quotation]]):
         scope = uuid4().hex
         self._quotes = [quote for _, quote in named_quotes]
-        self._confirmed = confirmed
         self.catalog = [
             {"quote_id": f"{scope}-q{index}", "supplier": quote.supplier.value, "file_name": name}
             for index, (name, quote) in enumerate(named_quotes, 1)
@@ -114,7 +113,7 @@ class ComparisonLookup:
         ):
             return invalid
 
-        order, blockers = ranking_with_blockers(self._quotes, self._confirmed)
+        order, blockers = ranking_with_blockers(self._quotes)
         breakdowns = [
             self.catalog[index] | cost_breakdown(self._quotes[index])
             for index in (self._indices[quote_id] for quote_id in selected)

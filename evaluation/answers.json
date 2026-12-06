@@ -210,49 +210,42 @@
   "groups": {
     "matching-multiline": {
       "pdfs": ["a-pine.pdf","b-marsh.pdf","c-field.pdf"],
-      "buyer_confirmed": true,
       "scope_matches": true,
       "expected_ranking": [["a-pine.pdf"],["c-field.pdf"],["b-marsh.pdf"]],
       "reason": "All totals agree despite Marsh listing products in reverse order."
     },
-    "buyer-unconfirmed": {
-      "pdfs": ["a-pine.pdf","b-marsh.pdf","c-field.pdf"],
-      "buyer_confirmed": false,
-      "scope_matches": false,
-      "expected_ranking": null,
-      "reason": "Buyer has not confirmed the comparison."
+    "matching-two-quotes": {
+      "pdfs": ["a-pine.pdf","c-field.pdf"],
+      "scope_matches": true,
+      "expected_ranking": [["a-pine.pdf"],["c-field.pdf"]],
+      "reason": "Both quotations cover matching line items and quantities, and their totals agree with their respective calculations."
     },
     "omitted-charges": {
       "pdfs": ["d-wren.pdf","e-lark.pdf","f-robin.pdf"],
-      "buyer_confirmed": true,
       "scope_matches": true,
       "expected_ranking": null,
       "reason": "Lark omits shipping and tax. Its stated amount is not a calculated total."
     },
     "incorrect-quoted-total": {
       "pdfs": ["d-wren.pdf","f-robin.pdf","g-finch.pdf"],
-      "buyer_confirmed": true,
       "scope_matches": true,
       "expected_ranking": null,
       "reason": "Finch states USD 205.00 but its listed components total USD 210.00."
     },
     "different-currency": {
       "pdfs": ["a-pine.pdf","b-marsh.pdf","h-elm.pdf"],
-      "buyer_confirmed": true,
       "scope_matches": false,
       "expected_ranking": null,
       "reason": "Elm uses EUR. Retain EUR 1500.00 without conversion."
     },
     "different-product": {
       "pdfs": ["a-pine.pdf","b-marsh.pdf","i-oak.pdf"],
-      "buyer_confirmed": true,
       "scope_matches": false,
       "expected_ranking": null,
       "reason": "Oak offers a Fixed Stand S12 instead of the Adjustable Stand S10."
     },
     "different-quantity": {
       "pdfs": ["a-pine.pdf","b-marsh.pdf","j-ash.pdf"],
-      "buyer_confirmed": true,
       "scope_matches": false,
       "expected_ranking": null,
       "reason": "Ash has 9 displays and 11 stands instead of 10 each."

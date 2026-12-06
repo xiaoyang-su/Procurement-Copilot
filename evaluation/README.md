@@ -2,9 +2,9 @@
 
 `pdfs/` contains ten fictional text-based quotations across eleven pages. The layouts include a price table, item cards, and a quote letter. The three app demo PDFs are under `data/samples/`.
 
-- [answers.json](answers.json) records the PDF labels. Each field has a `[value, page]` pair or `null` for a value absent from the source. Product rows follow document order. The document entries include calculated totals and price warnings. The group entries record buyer confirmation, scope compatibility, and expected ranking by PDF, with ties grouped together.
+- [answers.json](answers.json) records the PDF labels. Each field has a `[value, page]` pair or `null` for a value absent from the source. Product rows follow document order. The document entries include calculated totals and price warnings. The two- and three-quote groups record scope compatibility and expected ranking by PDF, with ties grouped together.
 - [mock_responses.json](mock_responses.json) holds repeatable Gemini responses with malformed numbers, incorrect and out-of-range pages, and an invalid schema. The pytest tests also simulate complete responses, omissions, unexpected values, and request failures.
-- [results.json](results.json) records the live Gemini evaluation, human summary checks, offline verification, and earlier connection failures.
+- [results.json](results.json) records the live Gemini evaluation, human summary checks, offline verification, and earlier connection failures for the original comparison rules.
 
 ## Run from the repository root
 

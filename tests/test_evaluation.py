@@ -57,8 +57,8 @@ def test_pdf_labels_and_simulated_extraction(filename, label):
 @pytest.mark.parametrize("group", ANSWERS["groups"].values(), ids=ANSWERS["groups"])
 def test_labeled_comparison_group(group):
     quotes = [reference_quote(ANSWERS["documents"][filename]) for filename in group["pdfs"]]
-    assert comparison_scope_matches(quotes, group["buyer_confirmed"]) == group["scope_matches"]
-    order = ranking(quotes, group["buyer_confirmed"])
+    assert comparison_scope_matches(quotes) == group["scope_matches"]
+    order = ranking(quotes)
     actual = [[group["pdfs"][index] for index in tie] for tie in order] if order is not None else None
     assert actual == group["expected_ranking"]
 

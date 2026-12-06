@@ -1,4 +1,4 @@
-"""Local Streamlit prototype for comparing three text-based PDF quotes."""
+"""Local Streamlit prototype for comparing text-based PDF quotes."""
 import os
 from collections import Counter, defaultdict
 from decimal import Decimal
@@ -11,8 +11,9 @@ from google.genai import errors as genai_errors
 import httpx
 from pydantic import ValidationError
 from procurement_copilot.comparison import (
-    calculated_total, comparison_scope_matches, line_subtotal, money,
-    price_warnings, product_key, ranking, show, summary_rows, term_leaders,
+    MAX_QUOTATIONS, MIN_QUOTATIONS, calculated_total, comparison_eligible,
+    comparison_scope_matches, line_subtotal, money, number, product_key, show, summary_rows,
+    supported_quote_count, term_leaders,
 )
 from procurement_copilot.comparison_lookup import ComparisonLookup
 from procurement_copilot.corrections import ReviewedQuote
@@ -24,11 +25,13 @@ from procurement_copilot.quote_editor import LINE_LABELS, QUOTE_LABELS, edit_quo
 
 MODEL_ERRORS = (genai_errors.APIError, httpx.RequestError, ValidationError, ValueError)
 SUMMARY_ERRORS = (*MODEL_ERRORS, KeyError)
+SELECT_QUOTATIONS = f"Select {MIN_QUOTATIONS} or {MAX_QUOTATIONS} text-based PDF quotations."
 
 
 def clear_result():
     st.session_state.pop("result", None)
     st.session_state.pop("evidence_question", None)
+    st.session_state.pop("question_mode", None)
     st.session_state.pop("correction_notice", None)
     st.session_state.pop("edit_quotes", None)
     for key in list(st.session_state):
@@ -36,16 +39,9 @@ def clear_result():
             del st.session_state[key]
 
 
-def documents_changed():
+def uploaded_documents_changed():
+    st.session_state.pop("sample_documents", None)
     clear_result()
-    st.session_state["buyer_confirmed"] = False
-
-
-def confirmation_changed():
-    if "result" in st.session_state:
-        result = st.session_state["result"]
-        result["summary_stale"] = True
-        result.pop("comparison_answer", None)
 
 
 def create_client():
@@ -63,26 +59,34 @@ def update_summary(result, items, eligible):
         st.error(f"Summary failed ({type(exc).__name__}). Check model access and try again.")
 
 
-def show_quote_question(result, items, reviewed, confirmed):
+def show_quote_question(result, items, reviewed, comparison):
     st.subheader("Ask about the quotations")
-    with st.form("quote_evidence"):
+    mode = st.radio("Question mode", ("Find evidence", "Explain prices"),
+                    horizontal=True, key="question_mode")
+    st.caption(
+        "**Find evidence** locates a quoted value in the source PDF and shows the page and excerpt when available.  \n"
+        "**Explain prices** breaks down totals and price differences or shows what prevents a ranking."
+    )
+    example = (
+        "Why does Northstar cost more than BluePeak?" if mode == "Explain prices"
+        else "Which page lists BluePeak's shipping charge?"
+    )
+    with st.form("quote_question"):
         question = st.text_input(
             "What would you like to know about the quotations?", key="evidence_question",
-            placeholder="Why does Northstar cost more than BluePeak even though its monitor is cheaper?",
+            placeholder=example,
         )
-        submitted = st.form_submit_button("Find evidence")
-        explain = st.form_submit_button("Explain prices")
+        submitted = st.form_submit_button("Ask")
 
-    if submitted or explain:
+    if submitted:
         result.pop("evidence_answer", None)
         result.pop("comparison_answer", None)
         if not question.strip():
             st.info("Enter a question about the quotations.")
-        elif explain:
-            lookup = ComparisonLookup([(name, quote) for name, _, quote in items], confirmed)
+        elif mode == "Explain prices":
             try:
                 with st.spinner("Checking totals and price ranking…"):
-                    result["comparison_answer"] = ask_comparison(create_client(), lookup, question.strip())
+                    result["comparison_answer"] = ask_comparison(create_client(), comparison, question.strip())
             except (*MODEL_ERRORS, KeyError):
                 st.warning("The comparison lookup failed. Check your Gemini connection and try again.")
         else:
@@ -102,45 +106,54 @@ def show_quote_question(result, items, reviewed, confirmed):
 def show_evidence_answer(answer):
     if answer.status == "not_called":
         st.info(
-            "The evidence tool was not called. Specify the supplier or filename, the field to verify, "
-            "and the product or line number if applicable."
+            "Name the supplier or filename and the field you want to verify. "
+            "Include the product or line number for an item-specific value."
         )
         return
     if answer.status == "failed":
-        st.warning("Gemini could not complete the answer. " + (
-            "The lookup results are shown below." if answer.results else "Please try again."
-        ))
-    if answer.text and any(record["status"] == "verified" for record in answer.results):
-        st.text(answer.text)
+        st.warning("Gemini could not select the requested evidence. Please try again.")
+        return
 
+    if any(record["status"] == "invalid_arguments" for record in answer.results):
+        st.warning("Some evidence selections could not be used. Check the supplier, field, and product.")
+    verified = defaultdict(list)
     for record in answer.results:
         status = record["status"]
         if status == "invalid_arguments":
-            st.warning("The evidence tool call failed. Check the supplier, field, and line item, then try again.")
             continue
-        label = (QUOTE_LABELS | LINE_LABELS)[record["field"]]
-        origin = "Human correction" if record["origin"] == "corrected" else "AI extraction"
-        value = record["value"] or "Not specified"
-        if record["value"] is not None and record["currency"]:
-            value = f"{record['currency']} {value}"
-        subject = record["supplier"] or record["file_name"]
-        if record["line_number"] is not None:
-            subject += f" · Line {record['line_number']}"
-            if record["product"]:
-                subject += f" · {record['product']}"
-        st.text(f"{subject} · {label} · {value} · {origin}")
         if status == "verified":
-            st.text(f"{record['file_name']} · Page {record['page']}")
-            st.text(record["excerpt"])
-        else:
-            reference = record["file_name"]
-            if record["page"] is not None:
-                reference += f" · Page {record['page']} (needs review)"
-            st.text(reference)
-            if status == "missing_value":
-                st.warning("This field is missing. There is no evidence to verify.")
-            else:
-                st.warning("No PDF excerpt supports the current value. Review the source.")
+            key = (record.get("quote_id", record["file_name"]), record["page"])
+            verified[key].append(record)
+            continue
+        supplier = record["supplier"] or record["file_name"]
+        reference = record["file_name"]
+        if record["page"] is not None:
+            reference += f", page {record['page']} needs review"
+        note = "" if status == "missing_value" else " · No matching PDF excerpt"
+        st.text(f"{supplier} · {evidence_value(record)}{note} · {reference}")
+
+    for records in verified.values():
+        first = records[0]
+        supplier = first["supplier"] or first["file_name"]
+        values = [evidence_value(record) for record in records]
+        st.text(" · ".join((supplier, values[0])) if len(values) == 1 else "\n".join([supplier, *values]))
+        st.text(f"{first['file_name']} · Page {first['page']}")
+        excerpts = list(dict.fromkeys(record["excerpt"] for record in records))
+        with st.expander("View PDF excerpts" if len(excerpts) > 1 else "View PDF excerpt"):
+            st.text("\n\n".join(excerpts))
+
+
+def evidence_value(record):
+    label = (QUOTE_LABELS | LINE_LABELS)[record["field"]]
+    value = record["value"] or "Not specified"
+    if record["value"] is not None and record["currency"]:
+        value = money(number(value), record["currency"])
+    if record["line_number"] is not None:
+        parts = [f"Line {record['line_number']}", record["product"], label]
+        label = " · ".join(part for part in parts if part)
+    if record["origin"] == "corrected":
+        value += " (human correction)"
+    return f"{label} · {value}"
 
 
 def quote_name(record):
@@ -158,8 +171,7 @@ def field_label(path):
 
 def comparison_blocker_text(blocker):
     messages = {
-        "unconfirmed": "Confirm that these quotations cover comparable products and quantities.",
-        "quote_count": "Price ranking requires exactly three quotations.",
+        "quote_count": SELECT_QUOTATIONS,
         "missing": "Not specified.",
         "invalid": "Could not be parsed.",
         "nonpositive_quantity": "Quantity must be greater than zero for ranking.",
@@ -196,9 +208,8 @@ def grouped_blocker_details(groups, quote_labels, value_field):
     return " · ".join(details)
 
 
-def show_comparison_blockers(blockers):
+def show_comparison_blockers(blockers, *, compact=False):
     reason_labels = {
-        "unconfirmed": "Buyer confirmation required",
         "quote_count": "Quotation count",
         "currency_mismatch": "Currency mismatch",
         "product_mismatch": "Product mismatch",
@@ -247,7 +258,10 @@ def show_comparison_blockers(blockers):
         rows.append({"Reason": f"{reason_labels['quantity_mismatch']} — {product}",
                      "Details": grouped_blocker_details(by_quantity, labels, "quantity")})
 
-    st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+    if compact:
+        st.text("\n".join(f"{row['Reason']} · {row['Details']}" for row in rows))
+    else:
+        st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
     if grouped:
         with st.expander("Affected fields"):
             for matches in grouped.values():
@@ -277,10 +291,9 @@ def product_display(line):
 
 
 def show_cost_breakdown(record):
-    st.text(quote_name(record))
     currency = record["currency"]
     if record["line_items"]:
-        st.dataframe(pd.DataFrame([
+        st.table(pd.DataFrame([
             {
                 "Line": line["line_number"],
                 "Product": product_display(line),
@@ -289,64 +302,181 @@ def show_cost_breakdown(record):
                 "Calculated subtotal": calculated_amount_display(line["calculated_subtotal"], currency),
             }
             for line in record["line_items"]
-        ]), hide_index=True)
+        ]).set_index("Line"))
     else:
         st.text("No product line items.")
     for field, amount in record["charges"].items():
         st.text(f"{QUOTE_LABELS[field]} · {amount_display(amount, currency)}")
-    st.text(f"Calculated total · {calculated_amount_display(record['calculated_total'], currency)}")
-    st.text(f"Supplier quoted total · {amount_display(record['quoted_total'], currency)}")
-    if record["quoted_total_status"] == "mismatch":
-        st.text("Calculated total differs from the supplier's quoted total.")
 
 
-def show_cost_difference(difference, breakdowns):
-    quote = breakdowns[difference["quote_id"]]
-    reference = breakdowns[difference["compare_to_quote_id"]]
-    st.text(f"Price differences for {quote_name(quote)} relative to {quote_name(reference)}")
-    amounts = [(line["description"], line["subtotal_difference"]) for line in difference["line_items"]]
-    amounts.extend((QUOTE_LABELS[field], value) for field, value in difference["charges"].items())
-    amounts.append(("Calculated total", difference["total_difference"]))
-    for label, amount in amounts:
-        value = Decimal(amount)
-        change = "Same amount" if not value else (
-            f"{money(value.copy_abs(), difference['currency'])} {'higher' if value > 0 else 'lower'}"
-        )
-        st.text(f"{label} · {change}")
+def supplier_label(record):
+    return (record["supplier"] or "").strip() or record["file_name"]
+
+
+def show_totals(record):
+    kind = record["total_kind"]
+    for quote in record["breakdowns"]:
+        currency = quote["currency"]
+        if kind == "both" and quote["quoted_total_status"] == "matches":
+            amount = amount_display(quote["quoted_total"], currency)
+            st.text(f"{quote_name(quote)} · Calculated and supplier quoted total · {amount}")
+            continue
+        values = []
+        if kind != "quoted":
+            total = calculated_amount_display(quote["calculated_total"], currency)
+            values.append(f"Calculated total · {total}")
+        if kind != "calculated":
+            values.append(f"Supplier quoted total · {amount_display(quote['quoted_total'], currency)}")
+        name = quote_name(quote) if kind != "calculated" else supplier_label(quote)
+        st.text(" · ".join([name, *values]))
+
+
+def show_breakdown_answer(quote):
+    currency = quote["currency"]
+    total = calculated_amount_display(quote["calculated_total"], currency)
+    summary = f"{supplier_label(quote)} · Calculated total · {total}"
+    if quote["calculated_total"] is not None:
+        items_total = sum((Decimal(line["calculated_subtotal"]) for line in quote["line_items"]), Decimal(0))
+        components = [f"{money(items_total, currency)} in line items"]
+        components.extend(f"{money(Decimal(amount['amount']), currency)} for {QUOTE_LABELS[field].lower()}"
+                          for field, amount in quote["charges"].items() if Decimal(amount["amount"]))
+        summary += f" ({' + '.join(components)})"
+    st.text(summary)
+    quoted_status = quote["quoted_total_status"]
+    if quoted_status == "mismatch":
+        quoted = amount_display(quote["quoted_total"], currency)
+        st.text(f"Supplier quoted total · {quoted} · Does not match the calculated total")
+    elif quoted_status == "matches":
+        st.text("Matches the supplier's quoted total.")
+    else:
+        st.text(f"Supplier quoted total · {amount_display(quote['quoted_total'], currency)}")
+    with st.expander(f"View cost details for {supplier_label(quote)}"):
+        st.text(quote_name(quote))
+        show_cost_breakdown(quote)
+
+
+def show_pair_cost_details(quote, reference, difference):
+    currency = difference["currency"]
+    reference_lines = {product_key(line["description"]): line for line in reference["line_items"]}
+    rows = [
+        (item["description"], item["calculated_subtotal"],
+         reference_lines[product_key(item["description"])]["calculated_subtotal"], change["subtotal_difference"])
+        for item, change in zip(quote["line_items"], difference["line_items"])
+    ]
+    rows.extend((QUOTE_LABELS[field], quote["charges"][field]["amount"], reference["charges"][field]["amount"], change)
+                for field, change in difference["charges"].items())
+    with st.expander("View cost details"):
+        st.text(f"{quote_name(quote)} relative to {quote_name(reference)}")
+        table = []
+        for label, amount, baseline, change in rows:
+            delta = Decimal(change)
+            direction = "+" if delta > 0 else "−" if delta < 0 else ""
+            table.append({
+                "Cost": label,
+                "Selected quote": calculated_amount_display(amount, currency),
+                "Reference quote": calculated_amount_display(baseline, currency),
+                "Difference": direction + money(abs(delta), currency),
+            })
+        st.table(pd.DataFrame(table).set_index("Cost"))
+
+
+def show_difference_answer(record):
+    quote, reference = record["breakdowns"]
+    difference = record["difference"]
+    currency = difference["currency"]
+    delta = Decimal(difference["total_difference"])
+    name, baseline = supplier_label(quote), supplier_label(reference)
+    amount, baseline_amount = (calculated_amount_display(q["calculated_total"], currency) for q in (quote, reference))
+    if delta:
+        direction = "more" if delta > 0 else "less"
+        st.text(f"{name} costs {money(abs(delta), currency)} {direction} than {baseline} "
+                f"({amount} vs. {baseline_amount}).")
+    else:
+        st.text(f"{name} and {baseline} have the same calculated total of {amount}.")
+    if record["intent"] == "difference_drivers":
+        item_changes = [Decimal(line["subtotal_difference"]) for line in difference["line_items"]]
+        items_delta = sum(item_changes, Decimal(0))
+        changes = [(items_delta, "line-item costs are")]
+        changes.extend((Decimal(value), f"{QUOTE_LABELS[field].lower()} is")
+                       for field, value in difference["charges"].items())
+        drivers = [f"{label} {money(abs(change), currency)} {'higher' if change > 0 else 'lower'}"
+                   for change, label in changes if change]
+        if not items_delta and any(item_changes):
+            drivers.insert(0, "line-item differences offset each other")
+        if drivers:
+            message = " and ".join(filter(None, (", ".join(drivers[:-1]), drivers[-1])))
+            st.text(f"{message[0].upper()}{message[1:]}.")
+        else:
+            st.text("Line items and charges match.")
+    show_pair_cost_details(quote, reference, difference)
+
+
+def show_charge_answer(record):
+    field = record["charge"]
+    quotes = record["breakdowns"]
+    if record["difference"] and Decimal(record["difference"]["charges"][field]) == 0:
+        first, second = quotes
+        amount = calculated_amount_display(first["charges"][field]["amount"], first["currency"])
+        st.text(f"{supplier_label(first)} and {supplier_label(second)} both list {amount} "
+                f"for {QUOTE_LABELS[field].lower()}.")
+        return
+    st.text("\n".join(f"{supplier_label(quote)} · {QUOTE_LABELS[field]} · "
+                      f"{amount_display(quote['charges'][field], quote['currency'])}" for quote in quotes))
+    if record["difference"]:
+        delta = Decimal(record["difference"]["charges"][field])
+        st.text(f"{supplier_label(quotes[0])} · {money(abs(delta), quotes[0]['currency'])} "
+                f"{'higher' if delta > 0 else 'lower'} than {supplier_label(quotes[1])}")
 
 
 def show_comparison_answer(answer):
-    records = [record for record in answer.results if record["status"] == "ok"]
-    if len(records) != len(answer.results):
-        st.warning("The comparison tool could not use the requested quotation selection.")
     if answer.status == "not_called":
-        st.info("Gemini did not run the comparison lookup. Ask about the group's ranking or name the quotations for a cost breakdown.")
-    elif answer.status == "failed":
-        st.warning("Gemini could not complete the explanation." + (" The comparison facts are shown below." if records else " Try again."))
-    if not records:
+        st.info("Name the quotations and the price or charge you want to compare, or ask about the price ranking.")
         return
+    if answer.status == "failed":
+        st.warning("Gemini could not select the requested price facts. Please try again.")
+        return
+    if any(record["status"] != "ok" for record in answer.results):
+        st.warning("Some price selections could not be used. Check the suppliers and the price or charge requested.")
 
-    group = records[0]
-    if group["ranking_available"]:
-        st.text("Price ranking is available.")
-        position = 1
-        for ties in group["ranked_groups"]:
-            suppliers = ", ".join(quote_name(quote) for quote in ties)
-            placement = " (tie)" if len(ties) > 1 else ""
-            st.text(f"Rank {position}{placement} · {suppliers}")
-            position += len(ties)
-        if answer.text and any(record["breakdowns"] for record in records):
-            st.text(answer.text)
-    else:
-        st.text("Price ranking is unavailable.")
-        show_comparison_blockers(group["blockers"])
-
-    breakdowns = {quote["quote_id"]: quote for record in records for quote in record["breakdowns"]}
-    for quote in breakdowns.values():
-        show_cost_breakdown(quote)
-    for record in records:
-        if record["difference"]:
-            show_cost_difference(record["difference"], breakdowns)
+    shown_blockers = False
+    for record in answer.results:
+        if record["status"] != "ok":
+            continue
+        intent = record.get("intent")
+        quotes = record["breakdowns"]
+        requires_comparison = intent in {"ranking", "lowest", "blockers", "difference", "difference_drivers"} or (
+            intent == "charge" and len(quotes) == 2
+        )
+        if requires_comparison and not record["ranking_available"]:
+            if not shown_blockers:
+                st.text("Price ranking is unavailable.")
+                show_comparison_blockers(record["blockers"], compact=True)
+                shown_blockers = True
+        elif intent == "ranking":
+            position = 1
+            for ties in record["ranked_groups"]:
+                names = ", ".join(quote_name(quote) for quote in ties)
+                placement = " (tie)" if len(ties) > 1 else ""
+                st.text(f"Rank {position}{placement} · {names}")
+                position += len(ties)
+        elif intent == "lowest":
+            names = ", ".join(supplier_label(quote) for quote in quotes)
+            amount = calculated_amount_display(quotes[0]["calculated_total"], quotes[0]["currency"])
+            label = "Tied for lowest calculated total" if len(quotes) > 1 else "Lowest calculated total"
+            st.text(f"{label} · {amount} · {names}")
+        elif intent == "blockers":
+            st.text("The current quotations meet the price ranking requirements.")
+        elif intent == "totals":
+            show_totals(record)
+        elif intent == "breakdown":
+            for quote in quotes:
+                show_breakdown_answer(quote)
+        elif intent == "charge":
+            show_charge_answer(record)
+        elif intent in {"difference", "difference_drivers"}:
+            show_difference_answer(record)
+        else:
+            st.info("Submit the question again to see a price answer.")
 
 
 load_dotenv()
@@ -362,31 +492,31 @@ div[data-testid="stExpander"] {background: white; border-radius: 10px;}
 </style>""", unsafe_allow_html=True)
 st.caption("PROCUREMENT COPILOT  /  QUOTATION INTELLIGENCE")
 st.title("Better decisions start with a clearer comparison.")
-st.write("Compare three supplier quotations, surface trade-offs, and review the evidence behind each offer.")
+st.write("Compare two or three supplier quotations and review the evidence behind each offer.")
 
 left, right = st.columns([1, 2])
 with left:
     st.subheader("1 · Choose quotations")
     if st.button("Load Sample Quotations", use_container_width=True):
         paths = sorted((BASE / "data" / "samples").glob("*.pdf"))
-        st.session_state["documents"] = [(p.name, p.read_bytes()) for p in paths]
+        st.session_state["sample_documents"] = [(p.name, p.read_bytes()) for p in paths]
         st.session_state["upload_version"] = st.session_state.get("upload_version", 0) + 1
-        documents_changed()
-    uploaded = st.file_uploader("Or upload three text-based PDFs", type="pdf", accept_multiple_files=True,
-                                key=f"upload_{st.session_state.get('upload_version', 0)}", on_change=documents_changed)
-    if uploaded:
-        documents = [(f.name, f.getvalue()) for f in uploaded]
-        st.caption(f"{len(documents)} uploaded file(s) selected")
-    else:
-        documents = st.session_state.get("documents", [])
-        if documents:
-            st.caption("Sample quotations selected: " + ", ".join(name for name, _ in documents))
-    confirmed = st.checkbox(
-        "I confirmed these quotes are for comparable products and quantities.",
-        key="buyer_confirmed",
-        on_change=confirmation_changed,
+        clear_result()
+    uploaded = st.file_uploader(
+        "Or upload two or three text-based PDFs", type="pdf", accept_multiple_files=True,
+        key=f"upload_{st.session_state.get('upload_version', 0)}", on_change=uploaded_documents_changed,
     )
-    analyze = st.button("Analyze Quotations", type="primary", use_container_width=True)
+    samples = st.session_state.get("sample_documents", [])
+    documents = [(f.name, f.getvalue()) for f in uploaded] if uploaded else samples
+    if samples:
+        st.caption("Sample quotations")
+        for name, _ in samples:
+            st.text(f"📄 {name}")
+    valid_count = supported_quote_count(len(documents))
+    st.caption(f"Selected PDFs: {len(documents)}")
+    if not valid_count:
+        st.info(SELECT_QUOTATIONS)
+    analyze = st.button("Analyze Quotations", type="primary", use_container_width=True, disabled=not valid_count)
     st.caption("Text-based PDFs only. Your document text is sent to Google Vertex AI for analysis.")
 
 with right:
@@ -396,10 +526,10 @@ with right:
         st.warning("Add GOOGLE_API_KEY to a .env file in this project, then restart the app. See README for setup.")
 
 if analyze:
-    if not os.getenv("GOOGLE_API_KEY"):
+    if not valid_count:
+        st.error(SELECT_QUOTATIONS)
+    elif not os.getenv("GOOGLE_API_KEY"):
         st.error("A Vertex AI Express Mode API key is required to analyze quotations.")
-    elif len(documents) != 3:
-        st.error("Please select exactly three PDF quotations.")
     else:
         try:
             with st.spinner("Reading quotations and analyzing supplier offers…"):
@@ -414,7 +544,7 @@ if analyze:
                 "summary_stale": False, "editor_version": 0,
             }
             st.session_state["result"] = result
-            update_summary(result, items, ranking([q for _, _, q in items], confirmed) is not None)
+            update_summary(result, items, comparison_eligible([q for _, _, q in items]))
         except PDFExtractionError as exc:
             st.error(f"Could not read a quotation: {exc}")
         except MODEL_ERRORS as exc:
@@ -432,9 +562,9 @@ if "result" in st.session_state:
     ]
     quotes = [q for _, _, q in items]
     totals = [calculated_total(q) for q in quotes]
-    price_order = ranking(quotes, confirmed)
-    eligible = price_order is not None
-    products_comparable = comparison_scope_matches(quotes, confirmed)
+    comparison = ComparisonLookup([(name, quote) for name, _, quote in items])
+    group = comparison.get_comparison_result({})
+    eligible = group["ranking_available"]
     st.divider()
     st.caption("SUPPLIER OVERVIEW")
     st.header("Compare the offers")
@@ -443,14 +573,17 @@ if "result" in st.session_state:
     edit_quote(result)
     positions = {}
     next_position = 1
-    for tie in price_order or []:
-        positions.update(dict.fromkeys(tie, next_position))
+    for tie in group["ranked_groups"] or []:
+        positions.update(dict.fromkeys((entry["quote_id"] for entry in tie), next_position))
         next_position += len(tie)
-    for index, (column, (name, _, q), total, review) in enumerate(zip(st.columns(3), items, totals, reviewed)):
+    columns = st.columns(len(quotes))
+    for column, (name, _, q), total, review, entry in zip(columns, items, totals, reviewed, comparison.catalog):
         with column:
-            st.metric(show(q.supplier), money(total, q.currency.value), "Lowest calculated total" if eligible and index in price_order[0] else None, delta_color="off")
-            if eligible:
-                st.caption(f"Price rank: {positions[index]} of {len(quotes)}")
+            position = positions.get(entry["quote_id"])
+            st.metric(show(q.supplier), money(total, q.currency.value),
+                      "Lowest calculated total" if position == 1 else None, delta_color="off")
+            if position is not None:
+                st.caption(f"Price rank: {position} of {len(quotes)}")
             st.caption("  ·  ".join(
                 f"{QUOTE_LABELS[key]}: {show_with_page(getattr(q, key), (None, key) in review.corrected)}"
                 for key in ("delivery", "warranty")
@@ -459,24 +592,9 @@ if "result" in st.session_state:
                 st.caption(f"Supplier: {show_with_page(q.supplier, corrected=True)}")
             st.caption(f"Source: {name}")
     if not eligible:
-        st.warning(
-            "Price ranking is disabled. Buyer confirmation, a shared currency, and matching "
-            "products and quantities are required. All totals must be calculable and agree with "
-            "the quoted totals where provided."
-        )
-    for (_, _, q), total in zip(items, totals):
-        for issue, path in price_warnings(q, total):
-            supplier = show(q.supplier)
-            if issue == "mismatch":
-                st.warning(f"{supplier}: calculated total differs from the quoted total. Review the source.")
-            elif path == "quoted_total":
-                st.warning(f"{supplier}: quoted total could not be parsed. Review the source.")
-            else:
-                label = field_label(path)
-                reason = "Not specified" if issue == "missing" else "Could not be parsed"
-                st.warning(f"{supplier}: {label} · {reason}.")
-    if products_comparable:
-        quotes = [q for _, _, q in items]
+        st.warning("Price ranking is unavailable. Review the affected quotation fields below.")
+        show_comparison_blockers(group["blockers"])
+    if comparison_scope_matches(quotes):
         fastest = term_leaders(quotes, "delivery", highest=False)
         longest = term_leaders(quotes, "warranty", highest=True)
         if fastest or longest:
@@ -521,7 +639,7 @@ if "result" in st.session_state:
         "Verify extracted values against the indicated PDF pages. Calculated totals add all "
         "product subtotals, shipping, tax, and other charges when each is available."
     )
-    show_quote_question(result, items, reviewed, confirmed)
+    show_quote_question(result, items, reviewed, comparison)
     st.subheader("AI procurement summary")
     if result["summary_stale"] or result["summary"] is None:
         if st.button("Generate summary from current values"):

@@ -208,8 +208,8 @@ def evaluate(client, answers, output, *, source):
         else:
             named_quotes = [(filename, usable[filename]) for filename in group["pdfs"]]
             quotes = [quote for _, quote in named_quotes]
-            order = ranking(quotes, group["buyer_confirmed"])
-            result["extracted_scope_matches"] = comparison_scope_matches(quotes, group["buyer_confirmed"])
+            order = ranking(quotes)
+            result["extracted_scope_matches"] = comparison_scope_matches(quotes)
             result["ranking"] = [[group["pdfs"][i] for i in tie] for tie in order] if order is not None else None
             generate_group_summary(client, report, name, named_quotes)
         write_report(output, report)

@@ -121,6 +121,7 @@ Keep UI, extraction, normalization, and comparison logic separate.
 - [x] Add an example scenario accessible in one click.
 - [x] Let buyers ask for the evidence behind a quoted value and return the source document, page, and relevant excerpt when available.
 - [x] Explain how totals are calculated or why price ranking is unavailable, using the existing calculations and comparison rules.
+- [x] Fix the reported browser issues with file selection, two-quote analysis, ranking, and question submission.
 - [ ] Measure extraction accuracy against manually labeled fields.
 - [ ] Compare assisted and manual review time on a small test.
 - [ ] Fix critical failure cases.
@@ -130,7 +131,9 @@ Keep UI, extraction, normalization, and comparison logic separate.
 
 **Milestone:** A repeatable business workflow with measurable results.
 
-**Verification:** A fresh Windows virtual environment installed `requirements.txt` from cached wheels, started the Streamlit app, and passed all 61 tests. The **Load Sample Quotations** button selected all three demo PDFs. A separate live Gemini run through Streamlit AppTest reproduced the totals and BluePeak's lowest-price ranking, cited page 1 for each shipping charge, and returned a summary consistent with the sample quotations. Interactive browser verification is pending.
+**Verification:** A fresh Windows virtual environment installed `requirements.txt` from cached wheels, started the Streamlit app, and passed all 61 tests at that stage. A live Gemini run through Streamlit AppTest reproduced the totals and BluePeak's lowest-price ranking, cited page 1 for each shipping charge, and returned a summary consistent with the sample quotations.
+
+The browser fixes passed all 105 tests. A local Chrome run with mocked Gemini responses verified the sample file rows, two-quote and three-quote rankings, switching between samples and uploads, clearing results when uploads are removed, and submitting both question modes with Enter and **Ask**.
 
 ## 6. Acceptance Criteria
 

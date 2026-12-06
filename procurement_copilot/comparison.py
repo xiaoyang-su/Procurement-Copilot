@@ -9,6 +9,12 @@ from .models import ExtractedField, LineItem, Quotation
 
 CHARGE_FIELDS = ("shipping", "tax", "other_charges")
 NUMERIC_FIELDS = (*CHARGE_FIELDS, "quoted_total", "quantity", "unit_price")
+MIN_QUOTATIONS = 2
+MAX_QUOTATIONS = 3
+
+
+def supported_quote_count(count: int) -> bool:
+    return MIN_QUOTATIONS <= count <= MAX_QUOTATIONS
 
 
 def number(value: str | None) -> Decimal | None:
@@ -69,11 +75,9 @@ class RankingBlocker:
     missing_quote_indices: tuple[int, ...] = ()
 
 
-def scope_blockers(quotes: list[Quotation], confirmed: bool) -> list[RankingBlocker]:
+def scope_blockers(quotes: list[Quotation]) -> list[RankingBlocker]:
     blockers = []
-    if not confirmed:
-        blockers.append(RankingBlocker("unconfirmed"))
-    if len(quotes) != 3:
+    if not supported_quote_count(len(quotes)):
         blockers.append(RankingBlocker("quote_count"))
 
     currencies = {}
@@ -145,12 +149,12 @@ def scope_blockers(quotes: list[Quotation], confirmed: bool) -> list[RankingBloc
     return blockers
 
 
-def comparison_scope_matches(quotes: list[Quotation], confirmed: bool) -> bool:
-    return not scope_blockers(quotes, confirmed)
+def comparison_scope_matches(quotes: list[Quotation]) -> bool:
+    return not scope_blockers(quotes)
 
 
-def comparison_eligible(quotes: list[Quotation], confirmed: bool) -> bool:
-    return ranking(quotes, confirmed) is not None
+def comparison_eligible(quotes: list[Quotation]) -> bool:
+    return ranking(quotes) is not None
 
 
 def price_warnings(quote: Quotation, total: Decimal | None) -> list[tuple[str, str]]:
@@ -176,17 +180,17 @@ def price_warnings(quote: Quotation, total: Decimal | None) -> list[tuple[str, s
     return warnings
 
 
-def ranking(quotes: list[Quotation], confirmed: bool) -> list[list[int]] | None:
+def ranking(quotes: list[Quotation]) -> list[list[int]] | None:
     """Return groups of tied supplier indices, from lowest total to highest."""
-    order, _ = ranking_with_blockers(quotes, confirmed)
+    order, _ = ranking_with_blockers(quotes)
     return order
 
 
 def ranking_with_blockers(
-    quotes: list[Quotation], confirmed: bool,
+    quotes: list[Quotation],
 ) -> tuple[list[list[int]] | None, list[RankingBlocker]]:
     totals = [calculated_total(quote) for quote in quotes]
-    blockers = scope_blockers(quotes, confirmed)
+    blockers = scope_blockers(quotes)
     blockers.extend(
         RankingBlocker(reason, index, field)
         for index, (quote, total) in enumerate(zip(quotes, totals))

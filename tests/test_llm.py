@@ -121,7 +121,6 @@ def test_real_sdk_round_trips_evidence_call_with_mocked_transport(monkeypatch, m
 def test_real_sdk_round_trips_comparison_call_with_mocked_transport(monkeypatch, make_quote, select_quote):
     lookup = ComparisonLookup(
         [("a.pdf", make_quote()), ("b.pdf", make_quote(shipping=None)), ("c.pdf", make_quote())],
-        confirmed=True,
     )
     ids = [entry["quote_id"] for entry in lookup.catalog]
     call = {"name": "get_comparison_result"}
