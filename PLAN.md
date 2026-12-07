@@ -169,15 +169,23 @@ Keep UI, extraction, normalization, comparison, requirements matching, agent orc
 
 #### 3.3 — Unified Investigative Agent (P1)
 
-- [ ] Inspect existing Gemini function declarations and reuse evidence lookup, price explanations, comparison results, and ranking-blocker functions.
-- [ ] Expose a minimal shared tool set for quotation field lookup, evidence retrieval/search, deterministic price facts, and requirements checks. Add general page-text search only if existing evidence lookup cannot support multi-step investigation.
-- [ ] Implement a bounded agent loop that selects tools dynamically, observes results, maintains investigation state, and decides whether to continue or finish.
-- [ ] Add a unified question entry point that can answer compound questions spanning price, requirements, and evidence without requiring manual mode selection; retain existing modes as a fallback.
-- [ ] Constrain investigation to the current quotations, validated requirements, and read-only tools. Validate tool arguments, cap steps/tool calls, handle timeouts and errors, and log the action/result trace.
-- [ ] Require supporting evidence for factual claims; report contradictions or missing information explicitly and abstain when unresolved. Do not silently overwrite extracted fields or override deterministic eligibility and cost logic.
-- [ ] Test dynamic multi-step tool selection, unsupported queries, conflicting/missing evidence, budget exhaustion, and tool failures using mocked responses; record a small live demonstration.
+- [x] Inspect existing Gemini function declarations and reuse evidence lookup, price explanations, comparison results, and ranking-blocker functions.
+- [x] Expose a minimal shared tool set for quotation field lookup, evidence retrieval/search, deterministic price facts, and requirements checks. Add general page-text search only if existing evidence lookup cannot support multi-step investigation.
+- [x] Implement a bounded agent loop that selects tools dynamically, observes results, maintains investigation state, and decides whether to continue or finish.
+- [x] Add a unified question entry point that can answer compound questions spanning price, requirements, and evidence without requiring manual mode selection; retain existing modes as a fallback.
+- [x] Constrain investigation to the current quotations, validated requirements, and read-only tools. Validate tool arguments, cap steps/tool calls, handle timeouts and errors, and log the action/result trace.
+- [x] Require supporting evidence for factual claims; report contradictions or missing information explicitly and abstain when unresolved. Do not silently overwrite extracted fields or override deterministic eligibility and cost logic.
+- [x] Test dynamic multi-step tool selection, unsupported queries, conflicting/missing evidence, budget exhaustion, and tool failures using mocked responses; record a small live demonstration.
 
 **Deliverable:** A single-agent, tool-using investigation loop layered on the existing deterministic workflow, with observable traces and bounded execution. No multi-agent framework or external web search is required.
+
+**Implementation.** The unified form uses three read-only tools with shared quotation IDs. Gemini selects tool calls and result IDs. Streamlit renders facts from the selected records and shows the investigation trace. Each investigation is limited to four model requests and six tool attempts, with a 10-second HTTP timeout per request and retries disabled. Changes to analyzed quotations, saved requirements, or buyer corrections clear the prior investigation. The existing question modes remain available.
+
+**Verification.** The full regression suite passed 167 tests. A mocked Vertex transport test verified that the next request preserves the model's function call and thought signature and carries the matching tool response. Streamlit AppTest verified the sample answer, source, trace, and result invalidation after input changes. Tests also covered malformed calls, unsupported questions, missing and conflicting evidence, forged references, and execution limits.
+
+**Live demonstration.** Vertex AI `gemini-3.8-flash` investigated the three sample PDFs using verified extraction fixtures after live extraction encountered an HTTP 504. The saved requirements were 20 monitors, 20 stands, a USD 4,100 budget, delivery within seven business days, and a 24-month warranty. The agent recovered from an invalid price-tool argument, found BluePeak's USD 3,980 lowest calculated total, and used the returned quotation ID to check eligibility and verify the 10-business-day delivery on `bluepeak.pdf`, page 1. It reported Cedar as the compliant recommendation at USD 4,060. The investigation took 19.41 seconds in this run.
+
+**Limitations.** Other live attempts encountered Vertex AI timeouts. Running live extraction and investigation in the same session remains unverified. PDF verification covers the existing labeled fields and page references. Complex layouts and evidence outside those references may require buyer review.
 
 #### 3.4 — Synthetic Benchmark and Comparative Evaluation (P1)
 

@@ -111,26 +111,24 @@ class ToolAnswer:
     results: list[dict] = field(default_factory=list)
 
 
-def ask_quote_evidence(client: genai.Client, lookup: QuoteEvidence, question: str) -> ToolAnswer:
+def evidence_declaration(catalog) -> types.FunctionDeclaration:
     properties = {
-        "quote_id": types.Schema(type="STRING", enum=[quote["quote_id"] for quote in lookup.catalog]),
+        "quote_id": types.Schema(type="STRING", enum=[quote["quote_id"] for quote in catalog]),
         "field": types.Schema(type="STRING", enum=[*QUOTE_FIELDS, *LINE_FIELDS]),
     }
-    line_ids = [line["line_id"] for quote in lookup.catalog for line in quote["lines"]]
+    line_ids = [line["line_id"] for quote in catalog for line in quote["lines"]]
     if line_ids:
         properties["line_id"] = types.Schema(type="STRING", enum=line_ids)
-    declaration = types.FunctionDeclaration(
+    return types.FunctionDeclaration(
         name=EVIDENCE_TOOL,
         description="Read a current quotation field and its verified PDF excerpt when available.",
         parameters=types.Schema(type="OBJECT", properties=properties, required=["quote_id", "field"]),
     )
-    return _ask_tool(client, lookup.catalog, question, declaration, EVIDENCE_INSTRUCTIONS,
-                     lookup.get_quote_evidence)
 
 
-def ask_comparison(client: genai.Client, lookup: ComparisonLookup, question: str) -> ToolAnswer:
-    quote_ids = [quote["quote_id"] for quote in lookup.catalog]
-    declaration = types.FunctionDeclaration(
+def comparison_declaration(catalog) -> types.FunctionDeclaration:
+    quote_ids = [quote["quote_id"] for quote in catalog]
+    return types.FunctionDeclaration(
         name=COMPARISON_TOOL,
         description="Select the price facts that answer the question.",
         parameters=types.Schema(type="OBJECT", properties={
@@ -143,7 +141,15 @@ def ask_comparison(client: genai.Client, lookup: ComparisonLookup, question: str
             "total_kind": types.Schema(type="STRING", enum=list(TOTAL_KINDS)),
         }, required=["intent"]),
     )
-    return _ask_tool(client, lookup.catalog, question, declaration, COMPARISON_INSTRUCTIONS,
+
+
+def ask_quote_evidence(client: genai.Client, lookup: QuoteEvidence, question: str) -> ToolAnswer:
+    return _ask_tool(client, lookup.catalog, question, evidence_declaration(lookup.catalog),
+                     EVIDENCE_INSTRUCTIONS, lookup.get_quote_evidence)
+
+
+def ask_comparison(client: genai.Client, lookup: ComparisonLookup, question: str) -> ToolAnswer:
+    return _ask_tool(client, lookup.catalog, question, comparison_declaration(lookup.catalog), COMPARISON_INSTRUCTIONS,
                      lookup.answer_price_question)
 
 

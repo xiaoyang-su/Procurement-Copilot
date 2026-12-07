@@ -83,12 +83,14 @@ def cost_difference(quote: dict, reference: dict) -> dict:
 
 
 class ComparisonLookup:
-    def __init__(self, named_quotes: list[tuple[str, Quotation]]):
-        scope = uuid4().hex
+    def __init__(self, named_quotes: list[tuple[str, Quotation]], *, quote_ids: list[str] | None = None):
+        if quote_ids is None:
+            scope = uuid4().hex
+            quote_ids = [f"{scope}-q{index}" for index in range(1, len(named_quotes) + 1)]
         self._quotes = [quote for _, quote in named_quotes]
         self.catalog = [
-            {"quote_id": f"{scope}-q{index}", "supplier": quote.supplier.value, "file_name": name}
-            for index, (name, quote) in enumerate(named_quotes, 1)
+            {"quote_id": quote_id, "supplier": quote.supplier.value, "file_name": name}
+            for (name, quote), quote_id in zip(named_quotes, quote_ids, strict=True)
         ]
         self._indices = {entry["quote_id"]: index for index, entry in enumerate(self.catalog)}
 

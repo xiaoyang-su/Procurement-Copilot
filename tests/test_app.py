@@ -113,6 +113,7 @@ def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
     ]
     assert [section.label for section in app.expander] == [
         "Procurement requirements (optional)",
+        "Quotation lookup modes",
         "Quotation terms",
         *(f"Line items · {quote.supplier.value} ({name})" for quote, name in zip(
             sample_quotes, ("bluepeak.pdf", "cedar.pdf", "northstar.pdf"),
@@ -128,8 +129,7 @@ def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
     }
 
 
-def test_demo_decision_updates_without_changing_price_rank(monkeypatch, sample_quotes):
-    app, extraction_inputs, summary_inputs = start_app(monkeypatch, sample_quotes)
+def save_sample_requirements(app):
     named(app.text_input, "Product 1").set_value(MONITOR)
     named(app.text_input, "Quantity 1").set_value("20")
     named(app.button, "Add product").click().run()
@@ -143,6 +143,11 @@ def test_demo_decision_updates_without_changing_price_rank(monkeypatch, sample_q
     named(app.text_input, "Minimum warranty (optional)").set_value("2")
     named(app.selectbox, "Warranty unit").select("Years")
     named(app.button, "Save requirements").click().run()
+
+
+def test_demo_decision_updates_without_changing_price_rank(monkeypatch, sample_quotes):
+    app, extraction_inputs, summary_inputs = start_app(monkeypatch, sample_quotes)
+    save_sample_requirements(app)
 
     assert not app.exception and not app.error
     assert not extraction_inputs and not summary_inputs
@@ -379,6 +384,94 @@ def test_missing_key_shows_setup(monkeypatch):
 
 def named(elements, label):
     return next(element for element in elements if element.label == label)
+
+
+def test_unified_investigation_answers_compound_question_and_clears_stale_results(monkeypatch, sample_quotes):
+    model_calls = []
+
+    def tool_response(contents, config):
+        request = json.loads(contents[0].parts[0].text)
+        model_calls.append(request)
+
+        def call(name, args):
+            return types.Part.from_function_call(name=name, args=args)
+
+        if len(contents) == 1:
+            parts = [call("get_comparison_result", {"intent": "lowest"})]
+        elif len(contents) == 3:
+            lowest = contents[-1].parts[0].function_response.response
+            cheapest = lowest["ranked_groups"][0][0]["quote_id"]
+            parts = [call("get_quote_evidence", {"quote_id": cheapest, "field": "delivery"}),
+                     call("get_requirements_result", {"view": "offer", "quote_id": cheapest}),
+                     call("get_requirements_result", {"view": "decision"})]
+        else:
+            parts = [types.Part(text='{"outcome":"answered","result_ids":["r1","r2","r3","r4"]}')]
+        return types.GenerateContentResponse(candidates=[types.Candidate(
+            content=types.Content(role="model", parts=parts), finish_reason="STOP",
+        )])
+
+    app, _, _ = analyze_samples(monkeypatch, sample_quotes, tool_response=tool_response)
+    question = "Which is cheapest, does its delivery qualify, where is the proof, and which offer is recommended?"
+
+    def ask(value):
+        named(app.text_input, "Ask about prices, requirements, or evidence").set_value(value)
+        named(app.button, "Investigate").click().run()
+        assert not app.exception and not app.error
+
+    def assert_cleared():
+        assert "investigation" not in app.session_state["result"]
+        assert all(section.label != "Investigation trace" for section in app.expander)
+
+    ask(" ")
+    assert not model_calls
+    assert_cleared()
+    ask(question)
+    assert len(model_calls) == 3 and not model_calls[-1]["requirements_saved"]
+    assert any("Save procurement requirements to investigate" in message.value for message in app.info)
+
+    save_sample_requirements(app)
+    assert_cleared()
+    ask(question)
+    assert len(model_calls) == 6 and model_calls[-1]["requirements_saved"]
+    assert app.session_state["result"]["investigation"][1].status == "answered"
+    text = [element.value for element in app.text]
+    assert "Lowest calculated total · USD 3,980.00 · BluePeak Business Tech" in text
+    assert any(row.startswith("Delivery · FAIL") and "10 business days" in row for row in text)
+    assert "bluepeak.pdf · Page 1" in text
+    assert any("Delivery: 10 business days" in element.value for element in named(app.expander, "View PDF excerpt").text)
+    assert "Cedar Workplace Systems (cedar.pdf) · USD 4,060.00" in text
+    trace = named(app.expander, "Investigation trace").dataframe[0].value
+    assert trace["Turn"].tolist() == [1, 2, 2, 2]
+    assert trace["Result"].tolist() == ["ok", "verified", "ok", "ok"]
+
+    named(app.text_input, "Maximum budget (optional)").set_value("4100.00")
+    named(app.button, "Save requirements").click().run()
+    assert "investigation" in app.session_state["result"]
+    named(app.text_input, "Maximum budget (optional)").set_value("invalid")
+    named(app.button, "Save requirements").click().run()
+    assert app.error
+    assert "investigation" in app.session_state["result"]
+    named(app.text_input, "Maximum budget (optional)").set_value("4050")
+    named(app.button, "Save requirements").click().run()
+    assert_cleared()
+
+    ask(question)
+    named(app.button, "Clear requirements").click().run()
+    assert_cleared()
+    ask(question)
+    named(app.toggle, "Edit extracted values").set_value(True).run()
+    named(app.text_input, "Delivery").set_value("7 business days")
+    named(app.button, "Save corrections").click().run()
+    assert_cleared()
+    ask(question)
+    assert any("7 business days (human correction)" in element.value for element in app.text)
+
+    named(app.button, "Analyze Quotations").click().run()
+    assert_cleared()
+    ask(question)
+    named(app.button, "Load Sample Quotations").click().run()
+    assert "result" not in app.session_state
+    assert all(section.label != "Investigation trace" for section in app.expander)
 
 
 def test_correct_missing_shipping_and_refresh_summary(monkeypatch, sample_quotes):

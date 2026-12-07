@@ -17,23 +17,32 @@ from procurement_copilot.comparison import (
 )
 from procurement_copilot.comparison_lookup import ComparisonLookup
 from procurement_copilot.corrections import ReviewedQuote
-from procurement_copilot.decision import DecisionResult, evaluate_decision
+from procurement_copilot.decision import DecisionResult, SourceField, evaluate_decision
 from procurement_copilot.evidence import QuoteEvidence
-from procurement_copilot.llm import ask_comparison, ask_quote_evidence, extract_quote, summarize
+from procurement_copilot.investigation import REQUIREMENTS_TOOL, investigate
+from procurement_copilot.llm import (
+    COMPARISON_TOOL, ToolAnswer, ask_comparison, ask_quote_evidence, extract_quote, summarize,
+)
 from procurement_copilot.pdf_parser import PDFExtractionError, extract_pdf_text
 from procurement_copilot.quote_editor import LINE_LABELS, QUOTE_LABELS, edit_quote, show_with_page
-from procurement_copilot.requirements_form import REQUIREMENTS_KEY, show_requirements_form
+from procurement_copilot.requirements import ProcurementRequirements
+from procurement_copilot.requirements_form import REQUIREMENTS_KEY, show_requirements_form, show_saved_requirements
 
 
 MODEL_ERRORS = (genai_errors.APIError, httpx.RequestError, ValidationError, ValueError)
 SUMMARY_ERRORS = (*MODEL_ERRORS, KeyError)
 SELECT_QUOTATIONS = f"Select {MIN_QUOTATIONS} or {MAX_QUOTATIONS} text-based PDF quotations."
+DECISION_LABELS = {
+    "recommended": "Recommended offer", "tie": "Tied lowest-cost compliant offers",
+    "no_eligible_offer": "No eligible offer", "needs_review": "Needs review",
+}
 
 
 def clear_result():
     st.session_state.pop("result", None)
     st.session_state.pop("evidence_question", None)
     st.session_state.pop("question_mode", None)
+    st.session_state.pop("investigation_question", None)
     st.session_state.pop("correction_notice", None)
     st.session_state.pop("edit_quotes", None)
     for key in list(st.session_state):
@@ -68,22 +77,118 @@ def update_summary(result, items, eligible):
         st.error(f"Summary failed ({type(exc).__name__}). Check model access and try again.")
 
 
-def show_quote_question(result, items, reviewed, comparison):
+def show_investigation(result, evidence, comparison, requirements, decision):
     st.subheader("Ask about the quotations")
-    mode = st.radio("Question mode", ("Find evidence", "Explain prices"),
-                    horizontal=True, key="question_mode")
-    example = (
-        "Why does Northstar cost more than BluePeak?" if mode == "Explain prices"
-        else "Which page lists BluePeak's shipping charge?"
-    )
-    with st.form("quote_question"):
+    snapshot = requirements.model_dump() if requirements is not None else None
+    if "investigation" in result and result["investigation"][0] != snapshot:
+        result.pop("investigation")
+
+    with st.form("investigation"):
         question = st.text_input(
-            "What would you like to know about the quotations?", key="evidence_question",
-            placeholder=example,
+            "Ask about prices, requirements, or evidence", key="investigation_question", max_chars=1200,
+            placeholder="Which offer is cheapest, and does it meet my delivery requirement?",
         )
-        submitted = st.form_submit_button("Ask")
+        submitted = st.form_submit_button("Investigate", type="primary")
+    if submitted:
+        for key in ("investigation", "evidence_answer", "comparison_answer"):
+            result.pop(key, None)
+        if not question.strip():
+            st.info("Enter a question to investigate.")
+        else:
+            try:
+                with st.spinner("Investigating the current quotations…"):
+                    answer = investigate(create_client(), evidence, comparison, requirements, decision, question.strip())
+                result["investigation"] = (snapshot, answer)
+            except (*MODEL_ERRORS, KeyError):
+                st.warning("The investigation could not start. Check your Gemini connection and try again.")
+    return st.container()
+
+
+def show_investigation_answer(answer):
+    messages = {
+        "partial": "Some findings need review.",
+        "unsupported": "Ask about the current quotations, their prices or evidence, or your saved requirements.",
+        "clarify": "Specify the supplier, product, or term you want to investigate.",
+        "budget_exhausted": "The investigation reached its limit. Try a narrower question.",
+        "timeout": "Gemini timed out during the investigation. Try again or use a quotation lookup.",
+        "model_error": "Gemini could not complete the investigation. Check model access and try again.",
+        "invalid_response": "The investigation could not verify a complete response. Try again or use a quotation lookup.",
+    }
+    if answer.status in messages:
+        display = st.info if answer.status in {"clarify", "unsupported"} else st.warning
+        display(messages[answer.status])
+    for finding in answer.findings:
+        record = finding.result
+        if finding.tool == COMPARISON_TOOL:
+            st.caption("Price facts from the current quotation data")
+            show_comparison_answer(ToolAnswer("answered", [record]))
+            if record["intent"] == "totals":
+                for quote in record["breakdowns"]:
+                    if quote["quoted_total_status"] == "mismatch":
+                        st.text(f"{quote_name(quote)} · Quoted total differs from the calculated total.")
+        elif finding.tool == REQUIREMENTS_TOOL:
+            show_investigated_requirements(record)
+        else:
+            show_evidence_answer(ToolAnswer("answered", [record]))
+    if answer.trace:
+        with st.expander("Investigation trace"):
+            st.dataframe([{
+                "Turn": entry.turn, "Tool": entry.tool, "Target": entry.target, "Result": entry.status,
+                "Result ID": entry.result_id, "Elapsed (ms)": entry.elapsed_ms,
+            } for entry in answer.trace], hide_index=True)
+
+
+def show_investigated_requirements(record):
+    if record["status"] == "requirements_missing":
+        st.info("Save procurement requirements to investigate eligibility or a recommendation.")
+        return
+    if record["view"] == "requirements":
+        show_saved_requirements(ProcurementRequirements.model_validate(record["requirements"]))
+        return
+
+    if record["view"] == "decision":
+        st.text(f"{DECISION_LABELS[record['decision']]} · {record['reason']}")
+        offers = record["offers"]
+        for offer in offers:
+            if offer["quote_id"] in record["selected"]:
+                st.text(f"{quote_name(offer)} · {calculated_amount_display(offer['total'], record['currency'])}")
+            if offer["quote_id"] in record["blocking"]:
+                st.text(f"Open checks · {quote_name(offer)}")
+    else:
+        offer = record["offer"]
+        offers = [offer]
+        st.text(f"{quote_name(offer)} · Requirements eligibility · {offer['eligibility']}")
+        checks = offer["checks"]
+        highlights = [check for check in checks if check["status"] != "PASS"] or checks
+        for check in highlights:
+            st.text(f"{check['label']} · {check['status']} · {check['reason']}")
+
+    for offer in offers:
+        with st.expander(f"Investigation requirements sources · {quote_name(offer)}"):
+            sources = []
+            for check in offer["checks"]:
+                st.text(f"{check['label']} · {check['status']}\n{check['reason']}")
+                sources.extend(SourceField(**source) for source in check["sources"])
+            show_requirement_sources(offer["file_name"], sources)
+
+
+def show_quote_question(result, evidence, comparison):
+    with st.expander("Quotation lookup modes"):
+        mode = st.radio("Question mode", ("Find evidence", "Explain prices"),
+                        horizontal=True, key="question_mode")
+        example = (
+            "Why does Northstar cost more than BluePeak?" if mode == "Explain prices"
+            else "Which page lists BluePeak's shipping charge?"
+        )
+        with st.form("quote_question"):
+            question = st.text_input(
+                "What would you like to know about the quotations?", key="evidence_question",
+                placeholder=example,
+            )
+            submitted = st.form_submit_button("Ask")
 
     if submitted:
+        result.pop("investigation", None)
         result.pop("evidence_answer", None)
         result.pop("comparison_answer", None)
         if not question.strip():
@@ -95,10 +200,9 @@ def show_quote_question(result, items, reviewed, comparison):
             except (*MODEL_ERRORS, KeyError):
                 st.warning("The comparison lookup failed. Check your Gemini connection and try again.")
         else:
-            lookup = QuoteEvidence([(name, pages, review) for (name, pages, _), review in zip(items, reviewed)])
             try:
                 with st.spinner("Looking up quote evidence…"):
-                    result["evidence_answer"] = ask_quote_evidence(create_client(), lookup, question.strip())
+                    result["evidence_answer"] = ask_quote_evidence(create_client(), evidence, question.strip())
             except (*MODEL_ERRORS, KeyError):
                 st.error("The evidence lookup failed. Check your Gemini connection and try again.")
 
@@ -532,14 +636,8 @@ def show_supplier_overview(items, reviewed, comparison, group):
 
 def show_procurement_decision(decision: DecisionResult):
     st.subheader("Procurement decision")
-    if decision.status == "recommended":
-        st.success("Recommended offer")
-    elif decision.status == "tie":
-        st.info("Tied lowest-cost compliant offers")
-    elif decision.status == "no_eligible_offer":
-        st.warning("No eligible offer")
-    else:
-        st.warning("Needs review")
+    display = {"recommended": st.success, "tie": st.info}.get(decision.status, st.warning)
+    display(DECISION_LABELS[decision.status])
     st.write(decision.reason)
     for index in decision.selected:
         offer = decision.offers[index]
@@ -565,17 +663,20 @@ def show_procurement_decision(decision: DecisionResult):
         with st.expander(f"Requirements details · {offer.supplier} ({offer.file_name})"):
             for check in (*offer.checks, offer.price):
                 st.text(f"{check.label} · {check.status}\n{check.reason}")
-            sources = dict.fromkeys(
+            show_requirement_sources(offer.file_name, (
                 source for check in (*offer.checks, offer.price) for source in check.sources
-            )
-            for source in sources:
-                location = f" · p. {source.page}" if source.page is not None else ""
-                origin = "Buyer correction" if source.corrected else "AI extraction"
-                verification = "PDF excerpt verified" if source.excerpt else "PDF excerpt unavailable"
-                value = source.value or "Not specified"
-                st.text(f"{source.path} · {value} · {offer.file_name}{location} · {origin} · {verification}")
-                if source.excerpt:
-                    st.text(source.excerpt)
+            ))
+
+
+def show_requirement_sources(file_name, sources):
+    for source in dict.fromkeys(sources):
+        location = f" · p. {source.page}" if source.page is not None else ""
+        origin = "Buyer correction" if source.corrected else "AI extraction"
+        verification = "PDF excerpt verified" if source.excerpt else "PDF excerpt unavailable"
+        value = source.value or "Not specified"
+        st.text(f"{source.path} · {value} · {file_name}{location} · {origin} · {verification}")
+        if source.excerpt:
+            st.text(source.excerpt)
 
 
 def show_quotation_tables(items, reviewed):
@@ -685,16 +786,21 @@ if "result" in st.session_state:
         (name, pages, review.quote)
         for (name, pages, _), review in zip(result["originals"], reviewed)
     ]
-    comparison = ComparisonLookup([(name, quote) for name, _, quote in items])
+    evidence_items = [(name, pages, review) for (name, pages, _), review in zip(items, reviewed)]
+    evidence = QuoteEvidence(evidence_items)
+    comparison = ComparisonLookup([(name, quote) for name, _, quote in items],
+                                  quote_ids=[entry["quote_id"] for entry in evidence.catalog])
     group = comparison.get_comparison_result({})
     show_supplier_overview(items, reviewed, comparison, group)
     requirements = st.session_state.get(REQUIREMENTS_KEY)
-    if requirements is not None:
-        show_procurement_decision(evaluate_decision(
-            requirements, [(name, pages, review) for (name, pages, _), review in zip(items, reviewed)],
-        ))
-        st.caption("The question tools and AI summary below cover quotation prices, terms, and source evidence.")
-    show_quote_question(result, items, reviewed, comparison)
+    decision = evaluate_decision(requirements, evidence_items) if requirements is not None else None
+    if decision is not None:
+        show_procurement_decision(decision)
+    investigation_output = show_investigation(result, evidence, comparison, requirements, decision)
+    show_quote_question(result, evidence, comparison)
+    if "investigation" in result:
+        with investigation_output:
+            show_investigation_answer(result["investigation"][1])
     st.subheader("AI procurement summary")
     if result["summary_stale"] or result["summary"] is None:
         if st.button("Generate summary from current values"):
