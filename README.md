@@ -1,6 +1,8 @@
 # Procurement Copilot
 
-A local Streamlit app for comparing two or three supplier quotations. Load text-based PDFs, compare prices and terms, and trace a value back to its source. Gemini on Google Vertex AI Express Mode extracts quotation fields and summarizes the comparison. Python calculates line subtotals and totals, checks comparability, and ranks eligible offers.
+A local Streamlit app for turning two or three supplier quotation PDFs into an evidence-backed purchasing decision. Compare prices and terms, save purchase requirements, and see which offers qualify. Ask a single question about costs, eligibility, and supporting PDF evidence, or correct an extracted value and review the updated decision.
+
+Gemini on Google Vertex AI Express Mode extracts quotation fields, summarizes the comparison, and selects investigation tools. Python calculates prices, checks comparability, and evaluates the saved requirements. The buyer makes the final choice.
 
 ## Setup (Windows PowerShell)
 
@@ -22,49 +24,53 @@ GEMINI_MODEL=gemini-2.5-flash
 .\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-## Walk through a comparison
+## Walk through a purchasing decision
 
-1. On **Compare supplier quotations**, select **Load Sample Quotations** or upload two or three PDFs. Check the selected files and click **Analyze Quotations**. Changing the selection starts a new review.
-2. Read **Supplier comparison** for calculated totals with currency, price ranks and ties, delivery, and warranty. The cards sit side by side on desktop and stack on narrow screens. When price ranking is unavailable, the overview shows the main reasons and **Ranking details** lists the affected fields.
-3. Use **Ask about the quotations** directly below the comparison. Choose a mode, enter a question, and press Enter or click **Ask**. The answer appears first, with excerpts or cost details available to expand.
-4. Review the **AI procurement summary**, then expand **Quotation terms** or a supplier's line items for current values and page references. Under **Source PDFs**, inspect the extracted text by page or download the original file.
-5. Turn on **Edit extracted values** to select a quote, update its fields and source pages, or add and remove product lines. **Save corrections** recalculates totals and ranking, marks corrected values, and keeps the **Original AI extraction** available. The previous summary is marked out of date. Click **Generate summary from current values** to refresh it.
+1. Select **Load Sample Quotations** or upload two or three text-based PDFs, then click **Analyze Quotations**. **Supplier comparison** shows calculated totals, price ranks or ties, delivery, and warranty. Open **Ranking details** when the comparison flags pricing or scope discrepancies.
+2. Expand **Procurement requirements (optional)** and enter products, minimum quantities, and a currency code. Use **Add product** for another row. Set any budget, delivery, and warranty limits, then click **Save requirements**. You can edit the saved requirements or use **Clear requirements** to return to the quote-only comparison.
+3. Review **Procurement decision** for the recommendation and each supplier's `PASS`, `FAIL`, or `UNKNOWN` checks. Expand **Requirements details** for the reasons, PDF excerpts and page references, and labeled buyer corrections.
+4. In **Ask about the quotations**, enter a question and click **Investigate**. Expand **Investigation trace** to see which tools ran and what they returned. For targeted questions, open **Quotation lookup modes** and select **Find evidence** or **Explain prices**.
+5. Review the **AI procurement summary**, **Quotation terms**, and line items, or open **Source PDFs** to inspect page text and download the originals. Use **Edit extracted values** to change fields, source pages, or line items. **Save corrections** recalculates the comparison and decision, clears previous answers, and preserves the **Original AI extraction**. Click **Generate summary from current values** to refresh the summary.
 
-### Questions to try with the samples
+### Demo with the included quotations
 
-| Mode | Example | What the app shows |
-| --- | --- | --- |
-| **Find evidence** | Which page lists BluePeak's shipping charge? | USD 40.00, `bluepeak.pdf` page 1, and a matching excerpt under **View PDF excerpt**. |
-| **Explain prices** | Why does Northstar cost more than BluePeak? | Northstar costs USD 20.00 more. Its line items cost USD 240.00 less and shipping costs USD 260.00 more. **View cost details** shows the individual differences. |
+Save a minimum of **20** units each of `24-inch Full HD office monitor` and `Adjustable desktop monitor stand`. Enter `USD`, a maximum budget of `4100`, a maximum delivery time of `7` **Business days**, and a minimum warranty of `2` **Years**.
 
-The included monitor-and-stand quotes produce these calculated totals.
+| Price rank | Supplier | Calculated total | Delivery | Warranty | Requirements result |
+| --- | --- | ---: | --- | --- | --- |
+| 1 | BluePeak Business Tech | USD 3,980.00 | 10 business days | 36 months | Fails delivery |
+| 2 | Northstar Office Supply | USD 4,000.00 | 5 business days | 12 months | Fails warranty |
+| 3 | Cedar Workplace Systems | USD 4,060.00 | 7 business days | 24 months | Passes all checks and is recommended |
 
-| Rank | Supplier | Calculated total | Delivery | Warranty |
-| --- | --- | ---: | --- | --- |
-| 1 | BluePeak Business Tech | USD 3,980.00 | 10 business days | 36 months |
-| 2 | Northstar Office Supply | USD 4,000.00 | 5 business days | 12 months |
-| 3 | Cedar Workplace Systems | USD 4,060.00 | 7 business days | 24 months |
+Ask **“Which offer is cheapest, does it meet my delivery requirement, where is the proof, and which offer is recommended?”** The investigation can follow the lowest-price result to BluePeak's delivery check and the supporting excerpt on page 1 of `bluepeak.pdf`, then show Cedar's recommendation.
+
+For a single lookup, ask **Find evidence** which page lists BluePeak's shipping charge (USD 40.00 on page 1), or ask **Explain prices** why Northstar costs USD 20.00 more than BluePeak (USD 240.00 less on line items and USD 260.00 more on shipping).
 
 The [sample generator](scripts/generate_samples.py) recreates the demo PDFs in [`data/samples/`](data/samples/) when run as `.\.venv\Scripts\python.exe scripts/generate_samples.py`.
 
-## How the comparison works
+## How the workflow works
 
-- **Extraction and evidence.** PyMuPDF extracts text by page. Gemini returns Pydantic-validated supplier details, commercial terms, and product lines with page references. **Find evidence** uses Gemini to select a quotation and field, then searches the cited PDF page for matching text. Answers distinguish verified excerpts, missing values, and human corrections.
-- **Totals and ranking.** Python `Decimal` multiplies each quantity by its unit price, sums the line subtotals, and adds shipping, tax, and other charges. Missing amounts stay **Not specified**. Enter `0` in the editor for a stated zero charge. Ranking requires a shared currency, matching products and quantities, complete pricing, and agreement with any supplied quoted totals. The overview groups ranking blockers such as a currency mismatch or omitted shipping. Delivery and warranty highlights use comparable stated units.
-- **Price answers and summaries.** Gemini selects the relevant suppliers and price facts for **Explain prices**. The app presents calculated or quoted totals, a charge, a cost breakdown, price differences, a ranking, or its blockers from the current comparison. The separate AI summary describes the trade-offs in the comparison data.
+- **Extraction and evidence.** PyMuPDF reads PDF text by page. Gemini extracts supplier details, commercial terms, and product lines with page references into Pydantic schemas. The app matches selected values against the cited page and labels verified excerpts, missing values, and buyer corrections.
+- **Totals and price ranking.** Python `Decimal` multiplies quantities by unit prices and adds shipping, tax, and other charges. Missing amounts appear as **Not specified**. Enter `0` for a stated zero charge. Price ranking checks for a shared currency, matching products and quantities, complete pricing, and agreement with any quoted totals.
+- **Saved buyer requirements.** The form validates product rows, minimum quantities, currency, and optional limits and keeps the saved values for the current session. Warranty limits in years are stored in months, and delivery limits retain their business-day or calendar-day unit. Saving a change refreshes the decision using the current quotations.
+- **Supplier eligibility and recommendation.** The decision engine checks product coverage, minimum quantities, currency, budget, delivery, warranty, and price comparability using verified PDF values and buyer corrections. It compares full order totals, flags quantities above the requested minimum, and identifies products outside the request for review. It recommends the lowest-cost comparable offer that passes the requirements when unresolved checks cannot change the result. It also reports ties, no eligible offer, and cases that need review.
+- **Unified investigation.** Gemini selects among three read-only tools for price facts and ranking blockers, requirements checks, and PDF evidence. It can use a supplier returned by one tool to select the next call. Streamlit renders the selected tool results and shows the target, result, and timing of each call. Each question allows up to four model requests and six tool attempts, with a 10-second timeout per request. Changing the analyzed quotes, saved requirements, or buyer corrections clears the previous investigation.
 
 ## Project structure
 
 - [`app.py`](app.py) renders the Streamlit workflow and manages the review session.
-- [`pdf_parser.py`](procurement_copilot/pdf_parser.py), [`models.py`](procurement_copilot/models.py), and [`llm.py`](procurement_copilot/llm.py) handle page text, quotation schemas, and Gemini extraction, summary, and tool calls.
-- [`comparison.py`](procurement_copilot/comparison.py) calculates prices and ranking. [`comparison_lookup.py`](procurement_copilot/comparison_lookup.py) supplies price facts to the question area. [`evidence.py`](procurement_copilot/evidence.py) matches selected values to PDF excerpts.
+- [`pdf_parser.py`](procurement_copilot/pdf_parser.py), [`models.py`](procurement_copilot/models.py), and [`llm.py`](procurement_copilot/llm.py) handle page text, quotation schemas, Gemini extraction and summaries, and focused tool calls.
+- [`comparison.py`](procurement_copilot/comparison.py) calculates prices and ranks comparable quotes. [`comparison_lookup.py`](procurement_copilot/comparison_lookup.py) supplies price facts, and [`evidence.py`](procurement_copilot/evidence.py) matches values to PDF excerpts.
+- [`requirements.py`](procurement_copilot/requirements.py) validates buyer inputs, and [`requirements_form.py`](procurement_copilot/requirements_form.py) manages the Streamlit form and saved requirements. [`decision.py`](procurement_copilot/decision.py) evaluates each offer and selects the procurement outcome.
+- [`investigation.py`](procurement_copilot/investigation.py) runs the Gemini tool loop and records its trace, using shared quotation IDs across price, requirements, and evidence lookups.
 - [`quote_editor.py`](procurement_copilot/quote_editor.py) renders the correction form. [`corrections.py`](procurement_copilot/corrections.py) validates the draft and tracks corrected fields.
 - [`scripts/`](scripts/) and [`data/samples/`](data/samples/) hold the demo generator and three sample quotations. [`evaluation/`](evaluation/) holds the labeled corpus, evaluation runner, and recorded results. [`tests/`](tests/) covers the Streamlit workflow and the underlying modules.
 
 ## Verification and evaluation
 
-- **Automated tests.** The suite has 105 passing tests with mocked Gemini responses. It covers parsing, extraction, evidence lookup, price calculations, ranking and ties, and the Streamlit workflow, including correction and summary refresh.
-- **Chrome verification.** The three-sample and two-PDF upload flows, both question modes, and expandable supporting details passed with mocked Gemini. Fixing missing shipping restored BluePeak's USD 3,980.00 total and first-place rank and marked the previous summary out of date. The initial and analyzed layouts were checked at 1440 × 900, 1024 × 768, and 390 × 844, plus desktop at 125% zoom.
+- **Automated tests.** The suite has 167 passing tests with mocked Gemini responses. Coverage includes requirement validation, missing and conflicting evidence, recommendation outcomes, buyer corrections, investigation follow-up calls, tool errors, and execution limits. Streamlit AppTest reproduces Cedar's recommendation while BluePeak retains the lowest price rank, and verifies the compound answer, PDF excerpt, and tool trace.
+- **Chrome verification.** A browser run with mocked Gemini checked the three-sample and two-PDF flows, the focused evidence and price lookups, and expandable details. Correcting missing shipping restored BluePeak's USD 3,980.00 total and first-place price rank.
+- **Recorded live investigation.** Using the sample PDFs and verified extraction fixtures, Vertex AI Gemini (`gemini-3.8-flash`) found BluePeak's lowest calculated total, checked its eligibility using the returned supplier ID, verified its 10-business-day delivery on page 1, and surfaced Cedar's USD 4,060.00 recommendation. The investigation took 19.41 seconds in that run. [Week 3 live demonstration](PLAN.md#33--unified-investigative-agent-p1)
 - **Recorded live evaluation.** On ten manually labeled fictional PDFs, a live Gemini run checked 148 field values, 148 page references, and seven comparison groups. It recorded zero confirmed extraction errors and zero ranking mismatches. Human review found zero unsupported statements among 28 reviewed summary statements. [Evaluation guide](evaluation/README.md) · [Recorded results](evaluation/results.json)
 
 Run the automated suite from the repository root.
