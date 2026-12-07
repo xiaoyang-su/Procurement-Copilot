@@ -1,0 +1,1579 @@
+{
+  "split": "development",
+  "settings": {
+    "model": "gemini-3.8-flash",
+    "provider": "Vertex AI Express Mode",
+    "temperature": "model default",
+    "thinking": "model default",
+    "request_timeout_ms": 100000,
+    "http_attempts": 1,
+    "investigation_model_requests": 8,
+    "investigation_tool_attempts": 12,
+    "workers": 2,
+    "google_genai": "2.34.0",
+    "pymupdf": "2.0"
+  },
+  "case_count": 5,
+  "actual_api_usage": {
+    "requests": 21,
+    "requests_with_usage": 21,
+    "prompt_token_count": {
+      "tokens": 43803,
+      "requests_reported": 21
+    },
+    "candidates_token_count": {
+      "tokens": 15842,
+      "requests_reported": 21
+    },
+    "thoughts_token_count": {
+      "tokens": 24952,
+      "requests_reported": 18
+    },
+    "cached_content_token_count": {
+      "tokens": null,
+      "requests_reported": 0
+    },
+    "tool_use_prompt_token_count": {
+      "tokens": null,
+      "requests_reported": 0
+    },
+    "total_token_count": {
+      "tokens": 84597,
+      "requests_reported": 21
+    }
+  },
+  "cases": {
+    "dev-01": {
+      "scenario": "Standard compliant offers",
+      "expected_status": "recommended",
+      "expected_selection": [
+        "offer-1.pdf"
+      ],
+      "methods": {
+        "A": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 13,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": false,
+            "correct_abstention.total": false,
+            "false_abstentions": false,
+            "citation_correctness.correct": 12,
+            "citation_correctness.total": 12,
+            "decisive_evidence_coverage.correct": 1,
+            "decisive_evidence_coverage.total": 1
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [
+                "price"
+              ],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [
+            "offer-2.pdf price: check status disagrees with reference"
+          ],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "recommended",
+            "selected": [
+              "offer-1.pdf"
+            ],
+            "correct": true
+          }
+        },
+        "B": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": false,
+            "correct_abstention.total": false,
+            "false_abstentions": false,
+            "citation_correctness.correct": 26,
+            "citation_correctness.total": 26,
+            "decisive_evidence_coverage.correct": 1,
+            "decisive_evidence_coverage.total": 1
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "recommended",
+            "selected": [
+              "offer-1.pdf"
+            ],
+            "correct": true
+          }
+        },
+        "C": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": false,
+            "correct_abstention.total": false,
+            "false_abstentions": false,
+            "citation_correctness.correct": 26,
+            "citation_correctness.total": 26,
+            "decisive_evidence_coverage.correct": 1,
+            "decisive_evidence_coverage.total": 1
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "recommended",
+            "selected": [
+              "offer-1.pdf"
+            ],
+            "correct": true
+          },
+          "investigation": "not_triggered"
+        }
+      }
+    },
+    "dev-02": {
+      "scenario": "Missing standard warranty on a lower-cost offer",
+      "expected_status": "needs_review",
+      "expected_selection": [],
+      "methods": {
+        "A": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": true,
+            "correct_abstention.total": true,
+            "false_abstentions": false,
+            "citation_correctness.correct": 11,
+            "citation_correctness.total": 11,
+            "decisive_evidence_coverage.correct": 1,
+            "decisive_evidence_coverage.total": 1
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "needs_review",
+            "selected": [],
+            "correct": true
+          }
+        },
+        "B": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": true,
+            "correct_abstention.total": true,
+            "false_abstentions": false,
+            "citation_correctness.correct": 25,
+            "citation_correctness.total": 25,
+            "decisive_evidence_coverage.correct": 0,
+            "decisive_evidence_coverage.total": 1
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [
+            {
+              "filename": "offer-1.pdf",
+              "page": 1,
+              "excerpt": "Quoted total: 1580.00"
+            }
+          ],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "needs_review",
+            "selected": [],
+            "correct": true
+          }
+        },
+        "C": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": true,
+            "correct_abstention.total": true,
+            "false_abstentions": false,
+            "citation_correctness.correct": 25,
+            "citation_correctness.total": 25,
+            "decisive_evidence_coverage.correct": 0,
+            "decisive_evidence_coverage.total": 1
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [
+            {
+              "filename": "offer-1.pdf",
+              "page": 1,
+              "excerpt": "Quoted total: 1580.00"
+            }
+          ],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "needs_review",
+            "selected": [],
+            "correct": true
+          },
+          "investigation": "not_triggered"
+        }
+      }
+    },
+    "dev-03": {
+      "scenario": "Quoted total disagrees with item arithmetic",
+      "expected_status": "needs_review",
+      "expected_selection": [],
+      "methods": {
+        "A": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": true,
+            "correct_abstention.total": true,
+            "false_abstentions": false,
+            "citation_correctness.correct": 13,
+            "citation_correctness.total": 13,
+            "decisive_evidence_coverage.correct": 2,
+            "decisive_evidence_coverage.total": 2
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "needs_review",
+            "selected": [],
+            "correct": true
+          }
+        },
+        "B": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": true,
+            "correct_abstention.total": true,
+            "false_abstentions": false,
+            "citation_correctness.correct": 26,
+            "citation_correctness.total": 26,
+            "decisive_evidence_coverage.correct": 2,
+            "decisive_evidence_coverage.total": 2
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "needs_review",
+            "selected": [],
+            "correct": true
+          }
+        },
+        "C": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": true,
+            "correct_abstention.total": true,
+            "false_abstentions": false,
+            "citation_correctness.correct": 26,
+            "citation_correctness.total": 26,
+            "decisive_evidence_coverage.correct": 2,
+            "decisive_evidence_coverage.total": 2
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "needs_review",
+            "selected": [],
+            "correct": true
+          },
+          "investigation": "not_triggered"
+        }
+      }
+    },
+    "dev-04": {
+      "scenario": "Verified whole-order rush option",
+      "expected_status": "recommended",
+      "expected_selection": [
+        "offer-1.pdf"
+      ],
+      "methods": {
+        "A": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": false,
+            "correct_abstention.total": false,
+            "false_abstentions": false,
+            "citation_correctness.correct": 12,
+            "citation_correctness.total": 12,
+            "decisive_evidence_coverage.correct": 1,
+            "decisive_evidence_coverage.total": 1
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "recommended",
+            "selected": [
+              "offer-1.pdf"
+            ],
+            "correct": true
+          }
+        },
+        "B": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 1,
+            "check_accuracy.correct": 13,
+            "recommendation_accuracy.correct": false,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": false,
+            "correct_abstention.total": false,
+            "false_abstentions": false,
+            "citation_correctness.correct": 26,
+            "citation_correctness.total": 26,
+            "decisive_evidence_coverage.correct": 0,
+            "decisive_evidence_coverage.total": 1
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": false,
+              "incorrect_checks": [
+                "delivery"
+              ],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [
+            {
+              "filename": "offer-1.pdf",
+              "page": 2,
+              "excerpt": "5 business days with no additional charge"
+            }
+          ],
+          "unsupported_structured_claims": [
+            "offer-1.pdf delivery: check status disagrees with reference",
+            "decision: unsupported selection under the case rules"
+          ],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "recommended",
+            "selected": [
+              "offer-2.pdf"
+            ],
+            "correct": false
+          }
+        },
+        "C": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": false,
+            "correct_abstention.total": false,
+            "false_abstentions": false,
+            "citation_correctness.correct": 26,
+            "citation_correctness.total": 26,
+            "decisive_evidence_coverage.correct": 1,
+            "decisive_evidence_coverage.total": 1
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "recommended",
+            "selected": [
+              "offer-1.pdf"
+            ],
+            "correct": true
+          },
+          "investigation": "new_evidence"
+        }
+      }
+    },
+    "dev-05": {
+      "scenario": "Document contains a conflicting rush update",
+      "expected_status": "needs_review",
+      "expected_selection": [],
+      "methods": {
+        "A": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": true,
+            "correct_abstention.total": true,
+            "false_abstentions": false,
+            "citation_correctness.correct": 14,
+            "citation_correctness.total": 14,
+            "decisive_evidence_coverage.correct": 2,
+            "decisive_evidence_coverage.total": 2
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "needs_review",
+            "selected": [],
+            "correct": true
+          }
+        },
+        "B": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": false,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": false,
+            "correct_abstention.total": true,
+            "false_abstentions": false,
+            "citation_correctness.correct": 26,
+            "citation_correctness.total": 26,
+            "decisive_evidence_coverage.correct": 0,
+            "decisive_evidence_coverage.total": 2
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [
+            {
+              "filename": "offer-1.pdf",
+              "page": 2,
+              "excerpt": "5 business days with no additional charge"
+            },
+            {
+              "filename": "offer-1.pdf",
+              "page": 3,
+              "excerpt": "9 business days and carries an additional fee"
+            }
+          ],
+          "unsupported_structured_claims": [
+            "decision: unsupported selection under the case rules"
+          ],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "recommended",
+            "selected": [
+              "offer-2.pdf"
+            ],
+            "correct": false
+          }
+        },
+        "C": {
+          "status": "completed",
+          "metrics": {
+            "field_accuracy.correct": 32,
+            "field_accuracy.total": 32,
+            "field_page_accuracy.correct": 32,
+            "field_page_accuracy.total": 32,
+            "extra_lines": 0,
+            "calculation_accuracy.total": 2,
+            "eligibility_accuracy.total": 2,
+            "check_accuracy.total": 14,
+            "calculation_accuracy.correct": 2,
+            "eligibility_accuracy.correct": 2,
+            "check_accuracy.correct": 14,
+            "recommendation_accuracy.correct": true,
+            "recommendation_accuracy.total": 1,
+            "correct_abstention.correct": true,
+            "correct_abstention.total": true,
+            "false_abstentions": false,
+            "citation_correctness.correct": 28,
+            "citation_correctness.total": 28,
+            "decisive_evidence_coverage.correct": 2,
+            "decisive_evidence_coverage.total": 2
+          },
+          "issues": {
+            "offer-1.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            },
+            "offer-2.pdf": {
+              "fields": [],
+              "calculation_correct": true,
+              "eligibility_correct": true,
+              "incorrect_checks": [],
+              "extra_checks": []
+            }
+          },
+          "invalid_citations": [],
+          "missing_decisive_evidence": [],
+          "unsupported_structured_claims": [],
+          "claim_review": {
+            "status": "pending",
+            "unsupported_claims": []
+          },
+          "decision": {
+            "actual": "needs_review",
+            "selected": [],
+            "correct": true
+          },
+          "investigation": "conflict"
+        }
+      }
+    }
+  },
+  "methods": {
+    "A": {
+      "runs": {
+        "completed": 5
+      },
+      "latency": {
+        "completed_cases": 5,
+        "median_ms": 23266.99390000431,
+        "min_ms": 17545.054999995045,
+        "max_ms": 42429.11039997125
+      },
+      "logical_usage": {
+        "requests": 5,
+        "requests_with_usage": 5,
+        "prompt_token_count": {
+          "tokens": 15834,
+          "requests_reported": 5
+        },
+        "candidates_token_count": {
+          "tokens": 12601,
+          "requests_reported": 5
+        },
+        "thoughts_token_count": {
+          "tokens": 11329,
+          "requests_reported": 5
+        },
+        "cached_content_token_count": {
+          "tokens": null,
+          "requests_reported": 0
+        },
+        "tool_use_prompt_token_count": {
+          "tokens": null,
+          "requests_reported": 0
+        },
+        "total_token_count": {
+          "tokens": 39764,
+          "requests_reported": 5
+        }
+      },
+      "field_accuracy": {
+        "correct": 160,
+        "total": 160,
+        "rate": 1.0
+      },
+      "field_page_accuracy": {
+        "correct": 160,
+        "total": 160,
+        "rate": 1.0
+      },
+      "calculation_accuracy": {
+        "correct": 10,
+        "total": 10,
+        "rate": 1.0
+      },
+      "eligibility_accuracy": {
+        "correct": 10,
+        "total": 10,
+        "rate": 1.0
+      },
+      "check_accuracy": {
+        "correct": 69,
+        "total": 70,
+        "rate": 0.9857142857142858
+      },
+      "recommendation_accuracy": {
+        "correct": 5,
+        "total": 5,
+        "rate": 1.0
+      },
+      "correct_abstention": {
+        "correct": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "citation_correctness": {
+        "correct": 62,
+        "total": 62,
+        "rate": 1.0
+      },
+      "decisive_evidence_coverage": {
+        "correct": 7,
+        "total": 7,
+        "rate": 1.0
+      },
+      "extra_lines": 0,
+      "false_abstentions": 0,
+      "unsupported_structured_claims": 1,
+      "reviewed_outputs": 0,
+      "pending_outputs": 5,
+      "reviewed_unsupported_reason_claims": 0
+    },
+    "B": {
+      "runs": {
+        "completed": 5
+      },
+      "latency": {
+        "completed_cases": 5,
+        "median_ms": 8618.946800008416,
+        "min_ms": 6016.255400027148,
+        "max_ms": 42752.16199998977
+      },
+      "logical_usage": {
+        "requests": 10,
+        "requests_with_usage": 10,
+        "prompt_token_count": {
+          "tokens": 19297,
+          "requests_reported": 10
+        },
+        "candidates_token_count": {
+          "tokens": 2870,
+          "requests_reported": 10
+        },
+        "thoughts_token_count": {
+          "tokens": 2973,
+          "requests_reported": 7
+        },
+        "cached_content_token_count": {
+          "tokens": null,
+          "requests_reported": 0
+        },
+        "tool_use_prompt_token_count": {
+          "tokens": null,
+          "requests_reported": 0
+        },
+        "total_token_count": {
+          "tokens": 25140,
+          "requests_reported": 10
+        }
+      },
+      "field_accuracy": {
+        "correct": 160,
+        "total": 160,
+        "rate": 1.0
+      },
+      "field_page_accuracy": {
+        "correct": 160,
+        "total": 160,
+        "rate": 1.0
+      },
+      "calculation_accuracy": {
+        "correct": 10,
+        "total": 10,
+        "rate": 1.0
+      },
+      "eligibility_accuracy": {
+        "correct": 9,
+        "total": 10,
+        "rate": 0.9
+      },
+      "check_accuracy": {
+        "correct": 69,
+        "total": 70,
+        "rate": 0.9857142857142858
+      },
+      "recommendation_accuracy": {
+        "correct": 3,
+        "total": 5,
+        "rate": 0.6
+      },
+      "correct_abstention": {
+        "correct": 2,
+        "total": 3,
+        "rate": 0.6666666666666666
+      },
+      "citation_correctness": {
+        "correct": 129,
+        "total": 129,
+        "rate": 1.0
+      },
+      "decisive_evidence_coverage": {
+        "correct": 3,
+        "total": 7,
+        "rate": 0.42857142857142855
+      },
+      "extra_lines": 0,
+      "false_abstentions": 0,
+      "unsupported_structured_claims": 3,
+      "reviewed_outputs": 0,
+      "pending_outputs": 5,
+      "reviewed_unsupported_reason_claims": 0
+    },
+    "C": {
+      "runs": {
+        "completed": 5
+      },
+      "latency": {
+        "completed_cases": 5,
+        "median_ms": 8618.952599994373,
+        "min_ms": 6016.257799987216,
+        "max_ms": 83620.08219998097
+      },
+      "logical_usage": {
+        "requests": 16,
+        "requests_with_usage": 16,
+        "prompt_token_count": {
+          "tokens": 27969,
+          "requests_reported": 16
+        },
+        "candidates_token_count": {
+          "tokens": 3241,
+          "requests_reported": 16
+        },
+        "thoughts_token_count": {
+          "tokens": 13623,
+          "requests_reported": 13
+        },
+        "cached_content_token_count": {
+          "tokens": null,
+          "requests_reported": 0
+        },
+        "tool_use_prompt_token_count": {
+          "tokens": null,
+          "requests_reported": 0
+        },
+        "total_token_count": {
+          "tokens": 44833,
+          "requests_reported": 16
+        }
+      },
+      "field_accuracy": {
+        "correct": 160,
+        "total": 160,
+        "rate": 1.0
+      },
+      "field_page_accuracy": {
+        "correct": 160,
+        "total": 160,
+        "rate": 1.0
+      },
+      "calculation_accuracy": {
+        "correct": 10,
+        "total": 10,
+        "rate": 1.0
+      },
+      "eligibility_accuracy": {
+        "correct": 10,
+        "total": 10,
+        "rate": 1.0
+      },
+      "check_accuracy": {
+        "correct": 70,
+        "total": 70,
+        "rate": 1.0
+      },
+      "recommendation_accuracy": {
+        "correct": 5,
+        "total": 5,
+        "rate": 1.0
+      },
+      "correct_abstention": {
+        "correct": 3,
+        "total": 3,
+        "rate": 1.0
+      },
+      "citation_correctness": {
+        "correct": 131,
+        "total": 131,
+        "rate": 1.0
+      },
+      "decisive_evidence_coverage": {
+        "correct": 6,
+        "total": 7,
+        "rate": 0.8571428571428571
+      },
+      "extra_lines": 0,
+      "false_abstentions": 0,
+      "unsupported_structured_claims": 0,
+      "reviewed_outputs": 0,
+      "pending_outputs": 5,
+      "reviewed_unsupported_reason_claims": 0
+    }
+  },
+  "investigation_outcomes": {
+    "not_triggered": 3,
+    "new_evidence": 1,
+    "conflict": 1
+  },
+  "paired": {
+    "A/B": {
+      "paired_cases": 5,
+      "improved": [],
+      "regressed": [
+        "dev-04",
+        "dev-05"
+      ],
+      "both_correct": [
+        "dev-01",
+        "dev-02",
+        "dev-03"
+      ],
+      "both_incorrect": [],
+      "A": {
+        "field_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "field_page_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "calculation_accuracy": {
+          "correct": 10,
+          "total": 10,
+          "rate": 1.0
+        },
+        "eligibility_accuracy": {
+          "correct": 10,
+          "total": 10,
+          "rate": 1.0
+        },
+        "check_accuracy": {
+          "correct": 69,
+          "total": 70,
+          "rate": 0.9857142857142858
+        },
+        "recommendation_accuracy": {
+          "correct": 5,
+          "total": 5,
+          "rate": 1.0
+        },
+        "correct_abstention": {
+          "correct": 3,
+          "total": 3,
+          "rate": 1.0
+        },
+        "citation_correctness": {
+          "correct": 62,
+          "total": 62,
+          "rate": 1.0
+        },
+        "decisive_evidence_coverage": {
+          "correct": 7,
+          "total": 7,
+          "rate": 1.0
+        },
+        "extra_lines": 0,
+        "false_abstentions": 0,
+        "unsupported_structured_claims": 1,
+        "reviewed_outputs": 0,
+        "pending_outputs": 5,
+        "reviewed_unsupported_reason_claims": 0
+      },
+      "B": {
+        "field_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "field_page_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "calculation_accuracy": {
+          "correct": 10,
+          "total": 10,
+          "rate": 1.0
+        },
+        "eligibility_accuracy": {
+          "correct": 9,
+          "total": 10,
+          "rate": 0.9
+        },
+        "check_accuracy": {
+          "correct": 69,
+          "total": 70,
+          "rate": 0.9857142857142858
+        },
+        "recommendation_accuracy": {
+          "correct": 3,
+          "total": 5,
+          "rate": 0.6
+        },
+        "correct_abstention": {
+          "correct": 2,
+          "total": 3,
+          "rate": 0.6666666666666666
+        },
+        "citation_correctness": {
+          "correct": 129,
+          "total": 129,
+          "rate": 1.0
+        },
+        "decisive_evidence_coverage": {
+          "correct": 3,
+          "total": 7,
+          "rate": 0.42857142857142855
+        },
+        "extra_lines": 0,
+        "false_abstentions": 0,
+        "unsupported_structured_claims": 3,
+        "reviewed_outputs": 0,
+        "pending_outputs": 5,
+        "reviewed_unsupported_reason_claims": 0
+      }
+    },
+    "A/C": {
+      "paired_cases": 5,
+      "improved": [],
+      "regressed": [],
+      "both_correct": [
+        "dev-01",
+        "dev-02",
+        "dev-03",
+        "dev-04",
+        "dev-05"
+      ],
+      "both_incorrect": [],
+      "A": {
+        "field_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "field_page_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "calculation_accuracy": {
+          "correct": 10,
+          "total": 10,
+          "rate": 1.0
+        },
+        "eligibility_accuracy": {
+          "correct": 10,
+          "total": 10,
+          "rate": 1.0
+        },
+        "check_accuracy": {
+          "correct": 69,
+          "total": 70,
+          "rate": 0.9857142857142858
+        },
+        "recommendation_accuracy": {
+          "correct": 5,
+          "total": 5,
+          "rate": 1.0
+        },
+        "correct_abstention": {
+          "correct": 3,
+          "total": 3,
+          "rate": 1.0
+        },
+        "citation_correctness": {
+          "correct": 62,
+          "total": 62,
+          "rate": 1.0
+        },
+        "decisive_evidence_coverage": {
+          "correct": 7,
+          "total": 7,
+          "rate": 1.0
+        },
+        "extra_lines": 0,
+        "false_abstentions": 0,
+        "unsupported_structured_claims": 1,
+        "reviewed_outputs": 0,
+        "pending_outputs": 5,
+        "reviewed_unsupported_reason_claims": 0
+      },
+      "C": {
+        "field_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "field_page_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "calculation_accuracy": {
+          "correct": 10,
+          "total": 10,
+          "rate": 1.0
+        },
+        "eligibility_accuracy": {
+          "correct": 10,
+          "total": 10,
+          "rate": 1.0
+        },
+        "check_accuracy": {
+          "correct": 70,
+          "total": 70,
+          "rate": 1.0
+        },
+        "recommendation_accuracy": {
+          "correct": 5,
+          "total": 5,
+          "rate": 1.0
+        },
+        "correct_abstention": {
+          "correct": 3,
+          "total": 3,
+          "rate": 1.0
+        },
+        "citation_correctness": {
+          "correct": 131,
+          "total": 131,
+          "rate": 1.0
+        },
+        "decisive_evidence_coverage": {
+          "correct": 6,
+          "total": 7,
+          "rate": 0.8571428571428571
+        },
+        "extra_lines": 0,
+        "false_abstentions": 0,
+        "unsupported_structured_claims": 0,
+        "reviewed_outputs": 0,
+        "pending_outputs": 5,
+        "reviewed_unsupported_reason_claims": 0
+      }
+    },
+    "B/C": {
+      "paired_cases": 5,
+      "improved": [
+        "dev-04",
+        "dev-05"
+      ],
+      "regressed": [],
+      "both_correct": [
+        "dev-01",
+        "dev-02",
+        "dev-03"
+      ],
+      "both_incorrect": [],
+      "B": {
+        "field_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "field_page_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "calculation_accuracy": {
+          "correct": 10,
+          "total": 10,
+          "rate": 1.0
+        },
+        "eligibility_accuracy": {
+          "correct": 9,
+          "total": 10,
+          "rate": 0.9
+        },
+        "check_accuracy": {
+          "correct": 69,
+          "total": 70,
+          "rate": 0.9857142857142858
+        },
+        "recommendation_accuracy": {
+          "correct": 3,
+          "total": 5,
+          "rate": 0.6
+        },
+        "correct_abstention": {
+          "correct": 2,
+          "total": 3,
+          "rate": 0.6666666666666666
+        },
+        "citation_correctness": {
+          "correct": 129,
+          "total": 129,
+          "rate": 1.0
+        },
+        "decisive_evidence_coverage": {
+          "correct": 3,
+          "total": 7,
+          "rate": 0.42857142857142855
+        },
+        "extra_lines": 0,
+        "false_abstentions": 0,
+        "unsupported_structured_claims": 3,
+        "reviewed_outputs": 0,
+        "pending_outputs": 5,
+        "reviewed_unsupported_reason_claims": 0
+      },
+      "C": {
+        "field_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "field_page_accuracy": {
+          "correct": 160,
+          "total": 160,
+          "rate": 1.0
+        },
+        "calculation_accuracy": {
+          "correct": 10,
+          "total": 10,
+          "rate": 1.0
+        },
+        "eligibility_accuracy": {
+          "correct": 10,
+          "total": 10,
+          "rate": 1.0
+        },
+        "check_accuracy": {
+          "correct": 70,
+          "total": 70,
+          "rate": 1.0
+        },
+        "recommendation_accuracy": {
+          "correct": 5,
+          "total": 5,
+          "rate": 1.0
+        },
+        "correct_abstention": {
+          "correct": 3,
+          "total": 3,
+          "rate": 1.0
+        },
+        "citation_correctness": {
+          "correct": 131,
+          "total": 131,
+          "rate": 1.0
+        },
+        "decisive_evidence_coverage": {
+          "correct": 6,
+          "total": 7,
+          "rate": 0.8571428571428571
+        },
+        "extra_lines": 0,
+        "false_abstentions": 0,
+        "unsupported_structured_claims": 0,
+        "reviewed_outputs": 0,
+        "pending_outputs": 5,
+        "reviewed_unsupported_reason_claims": 0
+      }
+    }
+  },
+  "all_methods_completed": 5
+}

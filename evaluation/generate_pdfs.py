@@ -10,7 +10,7 @@ STAND = "Adjustable Stand S10"
 HEADSET = "USB Headset H50"
 
 
-def document(code, vendor, heading, sections):
+def document(code, vendor, heading, sections, *, directory=None):
     with pymupdf.open() as pdf:
         for index, section in enumerate(sections, 1):
             page = pdf.new_page()
@@ -23,7 +23,7 @@ def document(code, vendor, heading, sections):
             page.insert_text((52, 790), f"Fictional quotation  |  {code.upper()}",
                              fontsize=10, color=(.24, .31, .38))
             page.insert_text((500, 790), f"{index} / {len(sections)}", fontsize=10)
-        pdf.save(DIRECTORY / f"{code}.pdf")
+        pdf.save((directory if directory is not None else DIRECTORY) / f"{code}.pdf", no_new_id=directory is not None)
 
 
 def panel(page, heading, entries, y):

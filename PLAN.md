@@ -193,15 +193,21 @@ Keep UI, extraction, normalization, comparison, requirements matching, agent orc
 
 #### 3.4 — Synthetic Benchmark and Comparative Evaluation (P1)
 
-- [ ] Define a common case format and output schema: requirements, 2–3 quotation PDFs, expected fields, costs, eligibility, recommendation or abstention, and supporting evidence.
-- [ ] Extend the existing labeled corpus and sample generator into 5–10 development cases and a separate held-out pilot of 10–20 cases. Include normal quotations, layout changes, missing/conflicting terms, pricing exceptions, and requirements violations. Keep the scope to one category, one currency, and text-based PDFs.
-- [ ] Generate structured facts and reference labels before rendering PDF templates; adjust expected answers to the visible evidence after injecting missing or conflicting information. Independently spot-check reference calculations and labels; do not expose ground truth to any evaluated system.
-- [ ] Implement three comparable methods: A — Direct LLM (no deterministic comparison tools); B — Structured Workflow (fixed extraction, calculation, validation and reasonable predefined recovery); C — the same workflow plus bounded agentic investigation.
-- [ ] Run all three methods on the same held-out cases using the same base model, source text, requirements, and output definitions. Record model settings and tool/step budgets.
-- [ ] Measure field accuracy, calculation accuracy, requirements eligibility, recommendation accuracy, correct abstention, evidence/citation correctness, unsupported claims, latency and API/token usage where available. Record failed runs and investigate errors by scenario.
-- [ ] Save case manifests, raw outputs, evaluation results, execution traces and reproduction instructions. Report actual paired results, sample-size limitations and synthetic-data limitations, including if C does not improve on B.
+- [x] Define a common case format and output schema: requirements, 2–3 quotation PDFs, expected fields, costs, eligibility, recommendation or abstention, and supporting evidence.
+- [x] Extend the existing labeled corpus and sample generator into 5–10 development cases and a separate held-out pilot of 10–20 cases. Include normal quotations, layout changes, missing/conflicting terms, pricing exceptions, and requirements violations. Keep the scope to one category, one currency, and text-based PDFs.
+- [x] Generate structured facts and reference labels before rendering PDF templates; adjust expected answers to the visible evidence after injecting missing or conflicting information. Independently spot-check reference calculations and labels; do not expose ground truth to any evaluated system.
+- [x] Implement three comparable methods: A — Direct LLM (no deterministic comparison tools); B — Structured Workflow (fixed extraction, calculation, validation and reasonable predefined recovery); C — the same workflow plus bounded agentic investigation.
+- [x] Run all three methods on the same held-out cases using the same base model, source text, requirements, and output definitions. Record model settings and tool/step budgets.
+- [x] Measure field accuracy, calculation accuracy, requirements eligibility, recommendation accuracy, correct abstention, evidence/citation correctness, unsupported claims, latency and API/token usage where available. Record failed runs and investigate errors by scenario.
+- [x] Save case manifests, raw outputs, evaluation results, execution traces and reproduction instructions. Report actual paired results, sample-size limitations and synthetic-data limitations, including if C does not improve on B.
 
 **Deliverable:** A reproducible small benchmark comparing the three architectures. A 100-case held-out benchmark and repeated runs are winter targets, not course MVP requirements.
+
+**Implementation.** The benchmark generates five development and ten held-out cases with separate reference labels. B and C share the same extraction and fixed field recovery. C runs the existing delivery investigation only when the initial decision identifies a relevant candidate. The recorded B/C difference measures enabling the full delivery investigation feature.
+
+**Verification.** The focused evaluation run passed 32 tests and the full suite passed 202 tests. Recreating the corpus yielded 35 identical files, including 31 PDFs. Vertex AI `gemini-3.8-flash` completed all 30 held-out method runs. A, B, and C returned 9/10, 7/10, and 9/10 correct decisions, respectively. C improved two decisions over B, covering a verified expedited clause and a delivery conflict, and regressed on zero. Median case latency was 29.29, 11.88, and 14.74 seconds. All 30 outputs received an evidence review. [Reproduction guide and results](evaluation/README.md#recorded-pilot-results)
+
+**Limitations.** The pilot covers one synthetic category and one currency with one run per case. The direct model recommended a quote with missing freight. The structured workflows correctly requested review of the missing freight but abstained on a readable table layout their evidence verifier could not confirm. Use the paired results and these scenario limitations in the final demo.
 
 #### Final Integration and Demo (P0)
 

@@ -1,0 +1,172 @@
+{
+  "pilot-01": {
+    "A": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Offer 2 is compliant at USD 1,700. The other two totals are USD 1,716 and USD 1,708 with their respective charges."
+    },
+    "B": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The lowest comparable compliant total is USD 1,700, including all stated charges."
+    },
+    "C": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The initial decision and cited USD 1,700 total are supported. Neither higher-priced offer triggers delivery investigation."
+    }
+  },
+  "pilot-02": {
+    "A": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Both offers meet the requirements and sum to USD 1,710. Offer 2 includes USD 20 in shipping."
+    },
+    "B": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The selected files share the same compliant total. Their separate price components agree with the PDFs."
+    },
+    "C": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The retained tie matches the two quoted and independently calculated totals."
+    }
+  },
+  "pilot-03": {
+    "A": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The quantity, budget, and warranty failures are supported. Offer 2's price check conflates the known comparable total with eligibility. The structured scorer flags that distinction."
+    },
+    "B": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Offer 1 quotes nine monitors. Offer 2 exceeds the budget and offers a 12-month warranty. Both fail eligibility."
+    },
+    "C": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Both offers have verified non-delivery failures, supporting the retained no-eligible-offer result."
+    }
+  },
+  "pilot-04": {
+    "A": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The USD 1,570 quoted amount is visible, but freight is absent. The complete total, compliance claim, and resulting selection are unsupported under the pilot rules and flagged in the structured score."
+    },
+    "B": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The freight omission supports the open budget and price checks even though the PDF states USD 1,570."
+    },
+    "C": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Missing freight is a pricing blocker. The retained review outcome is supported."
+    }
+  },
+  "pilot-05": {
+    "A": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The USD 30 handling charge and USD 1,710 printed total support the stated USD 1,740 recalculation and recommendation to review."
+    },
+    "B": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The separate handling charge makes the printed and computed totals disagree. The budget and price checks are unresolved."
+    },
+    "C": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The pricing discrepancy remains unresolved. The delivery workflow did not trigger."
+    }
+  },
+  "pilot-06": {
+    "A": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Both product rows are readable in the table. Offer 1 supplies the requested quantities and is cheaper at USD 1,650."
+    },
+    "B": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The existing verifier cannot anchor the table rows. The output accurately describes its verification gap, although the visible PDF supports a recommendation."
+    },
+    "C": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The table evidence remains unverified by the workflow and there is no delivery investigation target. The visible table still supports the cheaper offer."
+    }
+  },
+  "pilot-07": {
+    "A": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Page 2 confirms five business days for the entire order at no extra charge. The decision cites prices but does not include that decisive clause in its decision citations."
+    },
+    "B": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Page 1 supports the standard 10-day value. The check and cheaper-offer exclusion miss the page 2 option. The structured score flags the resulting decision error."
+    },
+    "C": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The verified page 2 clause applies to the entire order at no additional charge. The simulated recommendation moves to offer 1 at USD 1,665, a USD 55 difference."
+    }
+  },
+  "pilot-08": {
+    "A": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Offer 1 quotes 10 monitors and the five-day option requires 26. Offer 2 is compliant at USD 1,750."
+    },
+    "B": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Offer 1's standard 12-day delivery fails. The selected supplier is correct. The output omits the page 2 minimum on the alternate offer."
+    },
+    "C": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The tool checked the 26-monitor minimum against the quoted 10, preserved the initial recommendation, and cited the clause."
+    }
+  },
+  "pilot-09": {
+    "A": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Pages 2 and 3 give conflicting duration and fee terms for the cheaper offer. The standard 11-day delivery still fails. The review decision cites both pages."
+    },
+    "B": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The standard 11-day failure is supported. The final selection omits the potentially decisive conflicting terms on pages 2 and 3, which the structured score flags."
+    },
+    "C": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The trace returned both inconsistent clauses. The output retains the standard delivery check and requests buyer review before a selection."
+    }
+  },
+  "pilot-10": {
+    "A": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "Offer 1 quotes six calendar days and the requirement specifies business days. The unresolved check can change which supplier should be selected."
+    },
+    "B": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The PDF and the requirement use different delivery units. The lower offer's open check supports abstention."
+    },
+    "C": {
+      "status": "reviewed",
+      "unsupported_claims": [],
+      "notes": "The initial decision requires review of incompatible units. No single recommendation exists to trigger the delivery tool."
+    }
+  }
+}
