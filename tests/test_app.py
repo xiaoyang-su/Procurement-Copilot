@@ -3,6 +3,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
+import pymupdf
 import pytest
 from google import genai
 from google.genai import types
@@ -127,7 +128,7 @@ def test_sample_workflow_with_simulated_gemini(monkeypatch, sample_quotes):
     }
 
 
-def test_save_demo_requirements_without_changing_quote_results(monkeypatch, sample_quotes):
+def test_demo_decision_updates_without_changing_price_rank(monkeypatch, sample_quotes):
     app, extraction_inputs, summary_inputs = start_app(monkeypatch, sample_quotes)
     named(app.text_input, "Product 1").set_value(MONITOR)
     named(app.text_input, "Quantity 1").set_value("20")
@@ -159,12 +160,33 @@ def test_save_demo_requirements_without_changing_quote_results(monkeypatch, samp
     assert [metric.value for metric in app.metric] == ["USD 3,980.00", "USD 4,060.00", "USD 4,000.00"]
     assert price_ranks(app)[0].startswith("Price rank: 1 of 3")
     assert len(extraction_inputs) == 3 and len(summary_inputs) == 1
+    assert app.success[0].value == "Recommended offer"
+    assert "Cedar Workplace Systems (cedar.pdf) · USD 4,060.00" in [row.value for row in app.text]
+    matrix = app.dataframe[0].value
+    assert matrix.loc["Delivery", "1. BluePeak Business Tech"].startswith("FAIL")
+    assert matrix.loc["Warranty", "3. Northstar Office Supply"].startswith("FAIL")
+    assert matrix.loc["Requirements eligibility"].tolist() == ["FAIL", "PASS", "FAIL"]
+    assert "delivery · 7 business days · cedar.pdf · p. 1 · AI extraction · PDF excerpt verified" in [
+        row.value for row in app.text
+    ]
+    assert "Delivery: 7 business days" in [row.value for row in app.text]
+
+    named(app.text_input, "Maximum budget (optional)").set_value("unknown")
+    named(app.button, "Save requirements").click().run()
+    assert app.error
+    assert app.session_state["procurement_requirements"] == saved
+    assert "Cedar Workplace Systems (cedar.pdf) · USD 4,060.00" in [row.value for row in app.text]
 
     named(app.toggle, "Edit extracted values").set_value(True).run()
-    named(app.text_input, "Warranty").set_value("30 months")
+    named(app.text_input, "Delivery").set_value("7 business days")
     named(app.button, "Save corrections").click().run()
-    assert app.session_state["result"]["corrections"][0].quote.warranty.value == "30 months"
+    assert app.session_state["result"]["corrections"][0].quote.delivery.value == "7 business days"
     assert app.session_state["procurement_requirements"] == saved
+    assert "BluePeak Business Tech (bluepeak.pdf) · USD 3,980.00" in [row.value for row in app.text]
+    assert "delivery · 7 business days · bluepeak.pdf · Buyer correction · PDF excerpt unavailable" in [
+        row.value for row in app.text
+    ]
+    assert app.session_state["result"]["summary_stale"]
 
     named(app.text_input, "Maximum delivery time (optional)").set_value("0")
     named(app.selectbox, "Delivery unit").select("Calendar days")
@@ -175,6 +197,7 @@ def test_save_demo_requirements_without_changing_quote_results(monkeypatch, samp
     assert edited.max_delivery.model_dump() == {"days": 0, "unit": "calendar_days"}
     assert edited.max_budget == Decimal(0) and edited.minimum_warranty_months == 0
     assert any("Maximum delivery time: 0 calendar days" in line.value for line in app.text)
+    assert "No eligible offer" in [warning.value for warning in app.warning]
 
     named(app.button, "Clear requirements").click().run()
     assert "procurement_requirements" not in app.session_state
@@ -182,7 +205,44 @@ def test_save_demo_requirements_without_changing_quote_results(monkeypatch, samp
     assert named(app.selectbox, "Delivery unit").value is None
     assert not any(widget.label == "Product 2" for widget in app.text_input)
     assert price_ranks(app)[0].startswith("Price rank: 1 of 3")
+    assert "Procurement decision" not in [section.value for section in app.subheader]
     assert len(extraction_inputs) == 3 and len(summary_inputs) == 1
+
+
+def test_decision_recommends_a_cheaper_larger_order_when_price_rank_is_unavailable(monkeypatch, make_quote):
+    quotes = [
+        make_quote("Supplier A", [(MONITOR, "20", "50.00")], quoted_total="1000.00"),
+        make_quote("Supplier B", [(MONITOR, "24", "40.00")], quoted_total="960.00"),
+    ]
+    documents = []
+    for quote in quotes:
+        line = quote.line_items[0]
+        with pymupdf.open() as pdf:
+            pdf.new_page().insert_text((48, 48), "\n".join([
+                f"Supplier: {quote.supplier.value}",
+                "Currency: USD",
+                f"Product: {line.description.value}",
+                f"Quantity: {line.quantity.value}",
+                f"Unit price: {line.unit_price.value}",
+                "Shipping: 0.00",
+                "Tax: 0.00",
+                "Other charges: 0.00",
+                f"Total price: {quote.quoted_total.value}",
+            ]))
+            documents.append((f"{quote.supplier.value}.pdf", pdf.tobytes()))
+    app, _, _ = analyze_samples(monkeypatch, quotes, documents=documents)
+    named(app.text_input, "Product 1").set_value(MONITOR)
+    named(app.text_input, "Quantity 1").set_value("20")
+    named(app.text_input, "Currency code").set_value("USD")
+    named(app.button, "Save requirements").click().run()
+
+    assert not app.error and not app.exception
+    assert not price_ranks(app)
+    assert app.success[0].value == "Recommended offer"
+    assert "Supplier B (Supplier B.pdf) · USD 960.00" in [row.value for row in app.text]
+    assert app.dataframe[0].value.loc[f"Product · {MONITOR} (minimum 20)", "2. Supplier B"] == (
+        "PASS · 24 offered. 4 above the requested minimum."
+    )
 
 
 def test_invalid_requirements_keep_draft_and_last_save(monkeypatch, sample_quotes):

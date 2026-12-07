@@ -152,14 +152,20 @@ Keep UI, extraction, normalization, comparison, requirements matching, agent orc
 
 #### 3.2 — Decision Engine (P0)
 
-- [ ] Implement deterministic checks for product/quantity coverage, budget, delivery, warranty, currency, and price comparability using the current corrected quotation data.
-- [ ] Return per-requirement `PASS`, `FAIL`, or `UNKNOWN`, with reasons and available source references. Missing evidence must never imply compliance.
-- [ ] Keep price rank separate from requirements eligibility. Recommend the lowest-cost fully compliant offer only when the relevant offers are comparable and unresolved information cannot overturn the recommendation; handle ties, no eligible offers, and needs-review outcomes explicitly.
-- [ ] Display a requirements-match matrix, recommendation rationale, evidence, and unresolved issues. Preserve human approval as the final decision.
-- [ ] Recalculate eligibility and recommendations when requirements or extracted values change; invalidate stale summaries and answers as appropriate.
-- [ ] Add tests for cheapest-offer rejection, missing fields, no eligible supplier, ties, incompatible units/currency, and human corrections.
+- [x] Implement deterministic checks for product/quantity coverage, budget, delivery, warranty, currency, and price comparability using the current corrected quotation data.
+- [x] Return per-requirement `PASS`, `FAIL`, or `UNKNOWN`, with reasons and available source references. Missing evidence must never imply compliance.
+- [x] Keep price rank separate from requirements eligibility. Recommend the lowest-cost fully compliant offer only when the relevant offers are comparable and unresolved information cannot overturn the recommendation; handle ties, no eligible offers, and needs-review outcomes explicitly.
+- [x] Display a requirements-match matrix, recommendation rationale, evidence, and unresolved issues. Preserve human approval as the final decision.
+- [x] Recalculate eligibility and recommendations when requirements or extracted values change; invalidate stale summaries and answers as appropriate.
+- [x] Add tests for cheapest-offer rejection, missing fields, no eligible supplier, ties, incompatible units/currency, and human corrections.
 
 **Deliverable:** A requirements-aware recommendation that can differ from the existing price rank, with deterministic and auditable decision logic.
+
+**Implementation.** Required quantities are minimums. The engine compares full order totals, including shipping, tax, and other charges, and flags additional units of requested products. Offers that include products outside the request go to buyer review. The engine evaluates verified PDF excerpts and saved buyer corrections, with their sources labeled in the matrix details. Unrecognized terms and pricing conflicts remain open for review. Quote corrections invalidate the existing quotation summary and answers. Saved requirement changes update the decision directly.
+
+**Verification.** The focused run passed 99 tests, and the full suite passed 152 tests. Streamlit AppTest used the sample PDFs with mocked Gemini. Cedar was recommended at USD 4,060 while BluePeak retained the lowest price at USD 3,980. A second AppTest recommended a 24-monitor order at USD 960 over a 20-monitor order at USD 1,000 and flagged the four extra monitors. The tests also covered saved corrections, invalid drafts, clearing requirements, and explicit review and tie outcomes.
+
+**Limitation.** The existing excerpt verifier supports labeled quotation text. Fields in complex PDF layouts may require buyer review even when extraction supplies a value and page. The decision uses the reviewed product lines and checks explicit delivery units and warranty periods. The 3.3 investigation tools can reuse the decision result and its source references.
 
 #### 3.3 — Unified Investigative Agent (P1)
 

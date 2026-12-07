@@ -17,11 +17,12 @@ from procurement_copilot.comparison import (
 )
 from procurement_copilot.comparison_lookup import ComparisonLookup
 from procurement_copilot.corrections import ReviewedQuote
+from procurement_copilot.decision import DecisionResult, evaluate_decision
 from procurement_copilot.evidence import QuoteEvidence
 from procurement_copilot.llm import ask_comparison, ask_quote_evidence, extract_quote, summarize
 from procurement_copilot.pdf_parser import PDFExtractionError, extract_pdf_text
 from procurement_copilot.quote_editor import LINE_LABELS, QUOTE_LABELS, edit_quote, show_with_page
-from procurement_copilot.requirements_form import show_requirements_form
+from procurement_copilot.requirements_form import REQUIREMENTS_KEY, show_requirements_form
 
 
 MODEL_ERRORS = (genai_errors.APIError, httpx.RequestError, ValidationError, ValueError)
@@ -529,6 +530,54 @@ def show_supplier_overview(items, reviewed, comparison, group):
             st.write("**Longest stated warranty:** " + ", ".join(longest) + ". Check coverage and conditions in the source PDF.")
 
 
+def show_procurement_decision(decision: DecisionResult):
+    st.subheader("Procurement decision")
+    if decision.status == "recommended":
+        st.success("Recommended offer")
+    elif decision.status == "tie":
+        st.info("Tied lowest-cost compliant offers")
+    elif decision.status == "no_eligible_offer":
+        st.warning("No eligible offer")
+    else:
+        st.warning("Needs review")
+    st.write(decision.reason)
+    for index in decision.selected:
+        offer = decision.offers[index]
+        st.text(f"{offer.supplier} ({offer.file_name}) · {money(offer.total, decision.currency)}")
+    if decision.blocking:
+        st.text("Resolve open checks for " + ", ".join(
+            f"{decision.offers[index].supplier} ({decision.offers[index].file_name})"
+            for index in decision.blocking
+        ) + ".")
+    st.caption("Based on verified quotation fields and saved buyer corrections. The buyer makes the final decision.")
+
+    matrix = {}
+    for index, offer in enumerate(decision.offers, 1):
+        heading = f"{index}. {offer.supplier}"
+        matrix[heading] = {
+            **{check.label: f"{check.status} · {check.reason}" for check in offer.checks},
+            "Requirements eligibility": offer.eligibility,
+            offer.price.label: f"{offer.price.status} · {offer.price.reason}",
+        }
+    st.dataframe(pd.DataFrame(matrix), use_container_width=True)
+
+    for offer in decision.offers:
+        with st.expander(f"Requirements details · {offer.supplier} ({offer.file_name})"):
+            for check in (*offer.checks, offer.price):
+                st.text(f"{check.label} · {check.status}\n{check.reason}")
+            sources = dict.fromkeys(
+                source for check in (*offer.checks, offer.price) for source in check.sources
+            )
+            for source in sources:
+                location = f" · p. {source.page}" if source.page is not None else ""
+                origin = "Buyer correction" if source.corrected else "AI extraction"
+                verification = "PDF excerpt verified" if source.excerpt else "PDF excerpt unavailable"
+                value = source.value or "Not specified"
+                st.text(f"{source.path} · {value} · {offer.file_name}{location} · {origin} · {verification}")
+                if source.excerpt:
+                    st.text(source.excerpt)
+
+
 def show_quotation_tables(items, reviewed):
     table = []
     for key, label in QUOTE_LABELS.items():
@@ -639,6 +688,12 @@ if "result" in st.session_state:
     comparison = ComparisonLookup([(name, quote) for name, _, quote in items])
     group = comparison.get_comparison_result({})
     show_supplier_overview(items, reviewed, comparison, group)
+    requirements = st.session_state.get(REQUIREMENTS_KEY)
+    if requirements is not None:
+        show_procurement_decision(evaluate_decision(
+            requirements, [(name, pages, review) for (name, pages, _), review in zip(items, reviewed)],
+        ))
+        st.caption("The question tools and AI summary below cover quotation prices, terms, and source evidence.")
     show_quote_question(result, items, reviewed, comparison)
     st.subheader("AI procurement summary")
     if result["summary_stale"] or result["summary"] is None:
@@ -650,7 +705,7 @@ if "result" in st.session_state:
             st.write(result["summary"])
     elif result["summary"]:
         st.info(result["summary"])
-    st.caption("AI recommendation based on the comparison values. Verify assumptions and terms against the source PDFs.")
+    st.caption("AI summary of quotation prices and terms. Verify assumptions and terms against the source PDFs.")
     st.subheader("Quotation details")
     show_quotation_tables(items, reviewed)
     if result["corrections"]:
