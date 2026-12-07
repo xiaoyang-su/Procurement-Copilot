@@ -3,6 +3,7 @@ from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace
 
+import httpx
 import pymupdf
 import pytest
 from google import genai
@@ -210,8 +211,142 @@ def test_demo_decision_updates_without_changing_price_rank(monkeypatch, sample_q
     assert named(app.selectbox, "Delivery unit").value is None
     assert not any(widget.label == "Product 2" for widget in app.text_input)
     assert price_ranks(app)[0].startswith("Price rank: 1 of 3")
-    assert "Procurement decision" not in [section.value for section in app.subheader]
+    assert "Initial Procurement Decision" not in [section.value for section in app.subheader]
     assert len(extraction_inputs) == 3 and len(summary_inputs) == 1
+
+
+@pytest.mark.parametrize("conflict", [False, True])
+def test_delivery_investigation_runs_on_click_and_handles_new_evidence(monkeypatch, sample_quotes, conflict):
+    agent_requests = []
+
+    def tool_response(contents, config):
+        agent_requests.append(contents)
+        request = json.loads(contents[0].parts[0].text)
+
+        def call(name, **args):
+            return types.Part.from_function_call(name=name, args=args)
+
+        if len(contents) == 1:
+            blue = next(row for row in request["current_quotations"] if row["supplier"] == "BluePeak Business Tech")
+            assert request["target_quote_ids"] == [blue["quote_id"]]
+            return types.GenerateContentResponse(candidates=[types.Candidate(
+                content=types.Content(role="model", parts=[call(
+                    "search_document", quote_id=blue["quote_id"], query="expedit rush express",
+                )]), finish_reason="STOP",
+            )])
+        tool_result = contents[-1].parts[0].function_response.response
+        if "hits" in tool_result:
+            return types.GenerateContentResponse(candidates=[types.Candidate(
+                content=types.Content(role="model", parts=[call(
+                    "reextract_field", quote_id=tool_result["quote_id"], field="delivery",
+                    hit_ids=[hit["hit_id"] for hit in tool_result["hits"]],
+                )]), finish_reason="STOP",
+            )])
+        assert tool_result["status"] == ("conflicting_terms" if conflict else "verified")
+        return types.GenerateContentResponse(candidates=[types.Candidate(
+            content=types.Content(role="model", parts=[types.Part(text=
+                '{"outcome":"answered","result_ids":["r1"]}')]), finish_reason="STOP",
+        )])
+
+    documents = []
+    for path in sorted((Path(__file__).resolve().parent.parent / "data" / "samples").glob("*.pdf")):
+        document = pymupdf.open(stream=path.read_bytes(), filetype="pdf")
+        document.new_page()
+        if path.name == "bluepeak.pdf":
+            page = document.new_page()
+            page.insert_text((50, 60), "Expedited delivery for the entire order is 5 business days with no additional charge "
+                             "for orders containing at least 20 units of 24-inch Full HD office monitor.", fontsize=7)
+            if conflict:
+                document.new_page().insert_text((50, 60), "Expedited shipping costs USD 150.")
+        documents.append((path.name, document.tobytes()))
+        document.close()
+
+    app, _, _ = start_app(monkeypatch, sample_quotes, tool_response=tool_response)
+    app.session_state["sample_documents"] = documents
+    app.run()
+    named(app.button, "Analyze Quotations").click().run()
+    save_sample_requirements(app)
+    headings = [section.value for section in app.subheader]
+    assert headings.index("Initial Procurement Decision") < headings.index("Agentic Investigation") < headings.index(
+        "Revised Procurement Decision")
+    assert not agent_requests
+    assert "delivery_investigation" not in app.session_state["result"]
+    named(app.button, "Run Investigation").click().run()
+
+    assert not app.exception
+    investigation = app.session_state["result"]["delivery_investigation"][1]
+    assert [entry.tool for entry in investigation.answer.trace] == ["search_document", "reextract_field"]
+    if conflict:
+        assert investigation.outcome == "conflict" and investigation.revised is None
+        assert any("Needs Review" in row.value for row in app.warning)
+        assert any("Page 4 · Expedited shipping costs" in row.value for row in app.text)
+    else:
+        assert investigation.outcome == "new_evidence"
+        assert investigation.revised.offers[investigation.revised.selected[0]].supplier == "BluePeak Business Tech"
+        assert any("Difference from initial recommendation · USD 80.00" == row.value for row in app.text)
+        assert "BluePeak Business Tech (bluepeak.pdf) · USD 3,980.00" in [row.value for row in app.text]
+    assert any("Cedar Workplace Systems (cedar.pdf) · USD 4,060.00" == row.value for row in app.text)
+    assert app.session_state["result"]["originals"][0][2].delivery.value == "10 business days"
+    assert not app.session_state["result"]["corrections"]
+    assert len(agent_requests) == 3
+
+    app.run()
+    assert len(agent_requests) == 3
+
+    named(app.text_input, "Maximum delivery time (optional)").set_value("15")
+    named(app.button, "Save requirements").click().run()
+    assert "delivery_investigation" not in app.session_state["result"]
+    assert all(section.label != "Investigation trace" for section in app.expander)
+
+    named(app.text_input, "Maximum delivery time (optional)").set_value("7")
+    named(app.button, "Save requirements").click().run()
+    assert len(agent_requests) == 3
+    named(app.button, "Run Investigation").click().run()
+    assert len(agent_requests) == 6
+
+    named(app.toggle, "Edit extracted values").set_value(True).run()
+    named(app.text_input, "Delivery").set_value("7 business days")
+    named(app.button, "Save corrections").click().run()
+    assert "delivery_investigation" not in app.session_state["result"]
+
+
+def test_delivery_investigation_retries_failure_and_retains_initial_without_evidence(monkeypatch, sample_quotes):
+    requests = []
+
+    def tool_response(contents, config):
+        requests.append(contents)
+        if len(requests) == 1:
+            raise httpx.ReadTimeout("Mock timeout")
+        if len(contents) == 1:
+            quote_id, = json.loads(contents[0].parts[0].text)["target_quote_ids"]
+            part = types.Part.from_function_call(name="search_document", args={
+                "quote_id": quote_id, "query": "expedit rush express",
+            })
+        else:
+            assert contents[-1].parts[0].function_response.response["status"] == "no_matches"
+            part = types.Part(text='{"outcome":"partial","result_ids":["r1"]}')
+        return types.GenerateContentResponse(candidates=[types.Candidate(
+            content=types.Content(role="model", parts=[part]), finish_reason="STOP",
+        )])
+
+    app, _, _ = analyze_samples(monkeypatch, sample_quotes, tool_response=tool_response)
+    save_sample_requirements(app)
+    assert not requests
+    named(app.button, "Run Investigation").click().run()
+    failed = app.session_state["result"]["delivery_investigation"][1]
+    assert failed.outcome == "failed" and failed.answer.status == "timeout"
+    assert any("Investigation failed" in row.value for row in app.error)
+    named(app.button, "Retry Investigation").click().run()
+    assert not app.exception
+    investigation = app.session_state["result"]["delivery_investigation"][1]
+    assert investigation.outcome == "no_new_evidence" and investigation.revised is None
+    assert not any("review" in warning.value.lower() for warning in app.warning)
+    assert any("Initial recommendation retained" in row.value for row in app.info)
+    assert "Cedar Workplace Systems (cedar.pdf) · USD 4,060.00" in [row.value for row in app.text]
+    assert named(app.button, "Investigate")
+    assert named(app.toggle, "Edit extracted values")
+    named(app.button, "Load Sample Quotations").click().run()
+    assert "result" not in app.session_state
 
 
 def test_decision_recommends_a_cheaper_larger_order_when_price_rank_is_unavailable(monkeypatch, make_quote):
@@ -420,7 +555,9 @@ def test_unified_investigation_answers_compound_question_and_clears_stale_result
 
     def assert_cleared():
         assert "investigation" not in app.session_state["result"]
-        assert all(section.label != "Investigation trace" for section in app.expander)
+        assert all(section.label != "Investigation trace" for section in app.expander), [
+            (section.label, section.proto.expanded) for section in app.expander
+        ]
 
     ask(" ")
     assert not model_calls

@@ -1,5 +1,7 @@
 """Local Streamlit prototype for comparing text-based PDF quotes."""
 import os
+import hashlib
+import json
 from collections import Counter, defaultdict
 from decimal import Decimal
 from pathlib import Path
@@ -19,7 +21,11 @@ from procurement_copilot.comparison_lookup import ComparisonLookup
 from procurement_copilot.corrections import ReviewedQuote
 from procurement_copilot.decision import DecisionResult, SourceField, evaluate_decision
 from procurement_copilot.evidence import QuoteEvidence
-from procurement_copilot.investigation import REQUIREMENTS_TOOL, investigate
+from procurement_copilot.investigation import (
+    REEXTRACT_FIELD_TOOL, SEARCH_DOCUMENT_TOOL, SIMULATE_CORRECTION_TOOL,
+    REQUIREMENTS_TOOL, DeliveryInvestigation, InvestigationAnswer, TraceEntry, delivery_targets, investigate,
+    investigate_delivery,
+)
 from procurement_copilot.llm import (
     COMPARISON_TOOL, ToolAnswer, ask_comparison, ask_quote_evidence, extract_quote, summarize,
 )
@@ -104,7 +110,7 @@ def show_investigation(result, evidence, comparison, requirements, decision):
     return st.container()
 
 
-def show_investigation_answer(answer):
+def show_investigation_answer(answer, *, show_status=True):
     messages = {
         "partial": "Some findings need review.",
         "unsupported": "Ask about the current quotations, their prices or evidence, or your saved requirements.",
@@ -114,12 +120,47 @@ def show_investigation_answer(answer):
         "model_error": "Gemini could not complete the investigation. Check model access and try again.",
         "invalid_response": "The investigation could not verify a complete response. Try again or use a quotation lookup.",
     }
-    if answer.status in messages:
+    if show_status and answer.status in messages:
         display = st.info if answer.status in {"clarify", "unsupported"} else st.warning
         display(messages[answer.status])
     for finding in answer.findings:
         record = finding.result
-        if finding.tool == COMPARISON_TOOL:
+        if finding.tool == SEARCH_DOCUMENT_TOOL:
+            if record["status"] == "no_matches":
+                st.info("No matching delivery clause was found in that quotation.")
+            else:
+                for hit in record["hits"]:
+                    supplier = record["supplier"] or record["file_name"]
+                    st.text(f"{supplier} ({record['file_name']}) · Page {hit['page']}")
+                    with st.expander(f"View searched excerpt · page {hit['page']}"):
+                        st.text(hit["excerpt"])
+        elif finding.tool == REEXTRACT_FIELD_TOOL:
+            status = record["status"]
+            if record.get("file_name"):
+                st.text(quote_name(record))
+            if status == "verified":
+                st.success(f"Verified candidate delivery · {record['days']} {record['unit']}")
+            else:
+                st.warning({
+                    "fee_unverified": "The clause does not establish that expedited delivery is included without extra charge.",
+                    "quantity_not_met": "The quoted quantity does not meet the expedited delivery minimum.",
+                    "quantity_unverified": "The quoted quantity could not be verified against the expedited delivery minimum.",
+                    "scope_unverified": "The expedited clause does not establish delivery for the entire quoted order.",
+                    "conflicting_terms": "Several delivery or fee clauses need buyer review.",
+                    "term_not_found": "No supported delivery term was found in the selected excerpts.",
+                }.get(status, "The delivery clause needs buyer review."))
+            if record.get("page"):
+                st.text(f"Page {record['page']} · {record['excerpt']}")
+            if record.get("evidence"):
+                with st.expander("View delivery evidence"):
+                    for source in record["evidence"]:
+                        st.text(f"Page {source['page']} · {source['excerpt']}")
+            if status == "verified" and record.get("required_quantity") is not None:
+                st.text(f"Quantity condition · {record['confirmed_quantity']} verified · "
+                        f"{record['required_quantity']} required · No additional charge verified")
+        elif finding.tool == SIMULATE_CORRECTION_TOOL:
+            show_simulated_decision(record)
+        elif finding.tool == COMPARISON_TOOL:
             st.caption("Price facts from the current quotation data")
             show_comparison_answer(ToolAnswer("answered", [record]))
             if record["intent"] == "totals":
@@ -134,8 +175,126 @@ def show_investigation_answer(answer):
         with st.expander("Investigation trace"):
             st.dataframe([{
                 "Turn": entry.turn, "Tool": entry.tool, "Target": entry.target, "Result": entry.status,
-                "Result ID": entry.result_id, "Elapsed (ms)": entry.elapsed_ms,
+                "Result ID": entry.result_id, "Elapsed (ms)": entry.elapsed_ms, "Diagnostic": entry.diagnostic,
             } for entry in answer.trace], hide_index=True)
+
+
+def show_simulated_decision(record):
+    if record["status"] != "simulated":
+        st.warning(record.get("reason", "The candidate correction could not be simulated."))
+        return
+    st.subheader("Temporary delivery correction")
+    if record["decision"] == "tie":
+        st.info("The simulated result is a tie between compliant offers.")
+        for offer in record["selected"]:
+            st.text(f"{quote_name(offer)} · {calculated_amount_display(offer['total'], record['currency'])}")
+    elif record["selected"]:
+        for offer in record["selected"]:
+            st.success(f"Simulated recommendation · {quote_name(offer)} · "
+                       f"{calculated_amount_display(offer['total'], record['currency'])}")
+    else:
+        st.warning(f"Simulated outcome · {record['decision']} · {record['reason']}")
+    st.text(f"Candidate delivery · {record['candidate_delivery']} · Page {record['page']}")
+    if record["original_delivery"]:
+        st.text(f"Initial delivery check · {record['original_delivery'][0]['status']} · "
+                f"{record['original_delivery'][0]['reason']}")
+    st.text(record["excerpt"])
+    if record["savings"] is not None:
+        value = Decimal(record["savings"])
+        st.text(f"Difference between preliminary and simulated recommended totals · {money(abs(value), record['currency'])}")
+    st.caption("This is a temporary simulation. Review the clause and confirm any quotation change using Edit extracted values.")
+
+
+def show_delivery_workflow(result, items, evidence, comparison, requirements, decision):
+    show_procurement_decision(decision, heading="Initial Procurement Decision")
+    targets = delivery_targets(requirements, decision)
+    snapshot = {
+        "requirements": requirements.model_dump(mode="json"),
+        "quotations": [{
+            "file": name, "quote": review.quote.model_dump(mode="json"),
+            "corrections": sorted(review.corrected, key=str),
+            "pages": [(page.page_number, page.text) for page in pages],
+        } for name, pages, review in items],
+    }
+    key = hashlib.sha256(json.dumps(snapshot, sort_keys=True).encode()).hexdigest()
+    saved_key, investigation = result.get("delivery_investigation", (None, None))
+    if saved_key != key or not targets:
+        result.pop("delivery_investigation", None)
+        investigation = None
+
+    st.subheader("Agentic Investigation")
+    unavailable = None
+    if requirements.max_delivery is None:
+        unavailable = "Save a delivery limit to investigate expedited delivery."
+    elif decision.status != "recommended":
+        unavailable = "This investigation starts from a single initial recommendation."
+    elif not targets:
+        unavailable = "No competing offer could change the initial recommendation through expedited delivery alone."
+    elif not os.getenv("GOOGLE_API_KEY"):
+        unavailable = "Add a Vertex AI API key to run the investigation."
+
+    if unavailable:
+        st.info(unavailable)
+    else:
+        label = "Retry Investigation" if investigation and investigation.outcome == "failed" else "Run Investigation"
+        if st.button(label, key="run_delivery_investigation"):
+            try:
+                with st.spinner("Investigating expedited delivery…"):
+                    investigation = investigate_delivery(
+                        create_client(), evidence, comparison, requirements, decision, items, targets,
+                    )
+            except (*MODEL_ERRORS, KeyError) as exc:
+                trace = (TraceEntry(0, "Gemini", "Client setup", "model_error", 0,
+                                    diagnostic=type(exc).__name__),)
+                investigation = DeliveryInvestigation("failed", InvestigationAnswer("model_error", (), trace))
+            result["delivery_investigation"] = (key, investigation)
+            st.rerun()
+
+    if investigation is not None:
+        st.markdown("**Investigation Outcome**")
+        if investigation.outcome == "no_new_evidence":
+            st.info("No new material evidence")
+        elif investigation.outcome == "new_evidence":
+            st.success("New evidence found")
+        elif investigation.outcome == "conflict":
+            st.warning("Conflict unresolved · Needs Review")
+        else:
+            reason = {
+                "timeout": "Gemini timed out.", "model_error": "Gemini could not complete the investigation.",
+                "budget_exhausted": "The investigation reached its execution limit.",
+                "invalid_response": "Gemini returned an invalid response.",
+            }.get(investigation.answer.status, "The investigation did not finish checking all target offers.")
+            st.error(f"Investigation failed · {reason}")
+        show_investigation_answer(investigation.answer, show_status=False)
+
+    show_revised_procurement_decision(investigation, decision, items, unavailable)
+
+
+def show_revised_procurement_decision(investigation, decision, items, unavailable):
+    st.subheader("Revised Procurement Decision")
+    if investigation is None:
+        st.info("No investigation was run." if unavailable else "Run the investigation to check for a proposed revision.")
+    elif investigation.outcome == "conflict":
+        st.warning("Revision pending buyer review.")
+    elif investigation.revised is None:
+        st.info("Initial recommendation retained.")
+    else:
+        st.caption("Simulation only. Use Edit extracted values to confirm a change.")
+        for correction in investigation.corrections:
+            index = correction["quote_index"]
+            offer = decision.offers[index]
+            original = items[index][2].quote.delivery.value or "Not specified"
+            st.text(f"Proposed delivery · {offer.supplier} ({offer.file_name}) · {original} → "
+                    f"{correction['days']} {correction['unit']} · Page {correction['page']}")
+            st.text(correction["excerpt"])
+        initial = decision.offers[decision.selected[0]]
+        st.text(f"Initial recommendation · {initial.supplier} · {money(initial.total, decision.currency)}")
+        revised = investigation.revised
+        show_procurement_decision(revised, show_details=False)
+        if revised.status == "recommended":
+            revised_total = revised.offers[revised.selected[0]].total
+            delta = initial.total - revised_total
+            st.text(f"Difference from initial recommendation · {money(abs(delta), decision.currency)}")
 
 
 def show_investigated_requirements(record):
@@ -634,8 +793,9 @@ def show_supplier_overview(items, reviewed, comparison, group):
             st.write("**Longest stated warranty:** " + ", ".join(longest) + ". Check coverage and conditions in the source PDF.")
 
 
-def show_procurement_decision(decision: DecisionResult):
-    st.subheader("Procurement decision")
+def show_procurement_decision(decision: DecisionResult, *, heading=None, show_details=True):
+    if heading:
+        st.subheader(heading)
     display = {"recommended": st.success, "tie": st.info}.get(decision.status, st.warning)
     display(DECISION_LABELS[decision.status])
     st.write(decision.reason)
@@ -647,6 +807,8 @@ def show_procurement_decision(decision: DecisionResult):
             f"{decision.offers[index].supplier} ({decision.offers[index].file_name})"
             for index in decision.blocking
         ) + ".")
+    if not show_details:
+        return
     st.caption("Based on verified quotation fields and saved buyer corrections. The buyer makes the final decision.")
 
     matrix = {}
@@ -795,7 +957,9 @@ if "result" in st.session_state:
     requirements = st.session_state.get(REQUIREMENTS_KEY)
     decision = evaluate_decision(requirements, evidence_items) if requirements is not None else None
     if decision is not None:
-        show_procurement_decision(decision)
+        show_delivery_workflow(result, evidence_items, evidence, comparison, requirements, decision)
+    else:
+        result.pop("delivery_investigation", None)
     investigation_output = show_investigation(result, evidence, comparison, requirements, decision)
     show_quote_question(result, evidence, comparison)
     if "investigation" in result:
